@@ -1,0 +1,20 @@
+services:
+  triangle-agency:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agency-online
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8776}:8080"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      TA_DB_PATH: "/data/triangle_agency.db"
+      # Set TA_SECURE_COOKIE=true when terminating TLS behind HTTPS reverse proxy
+      TA_SECURE_COOKIE: "${TA_SECURE_COOKIE:-false}"
+    volumes:
+      - triangle_agency_data:/data
+
+volumes:
+  triangle_agency_data:
