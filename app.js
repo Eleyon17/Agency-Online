@@ -7359,8 +7359,8 @@
 
   async function bootstrapApp() {
     registerPwaSupport();
-    initGlobalEvents();
     initMultiUserEvents();
+    initGlobalEvents();
     initRichTooltips();
     try {
       const res = await apiFetch("/api/auth/me");

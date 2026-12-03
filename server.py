@@ -639,7 +639,7 @@ class AppHandler(BaseHTTPRequestHandler):
         if rel == "sw.js":
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Service-Worker-Allowed", "/")
-        elif rel.endswith(".html"):
+        elif rel.endswith((".html", ".js", ".css")):
             self.send_header("Cache-Control", "no-cache")
         else:
             self.send_header("Cache-Control", "public, max-age=300")
