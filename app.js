@@ -1463,11 +1463,11 @@
     if (closestEl && closestCard) {
       if (state.closestRelIndex === 0 || state.closestRelIndex === 1 || state.closestRelIndex === 2) {
         const rel = state.relationships[state.closestRelIndex];
-        const anchorName = rel && rel.name.trim() ? rel.name.trim() : `Anchor ${state.closestRelIndex + 1}`;
-        closestEl.textContent = `${anchorName} (6)`;
+        const relLabel = rel && rel.name.trim() ? rel.name.trim() : "Starred";
+        closestEl.textContent = `★ ${relLabel}`;
         closestCard.classList.remove("is-attention");
       } else {
-        closestEl.textContent = "Pick Closest!";
+        closestEl.textContent = "Star Closest!";
         closestCard.classList.add("is-attention");
       }
     }
@@ -1477,6 +1477,7 @@
     const hintEl = document.getElementById("builderGateHint");
     if (goBtn) {
       goBtn.disabled = missing.length > 0;
+      goBtn.hidden = missing.length > 0;
     }
     if (hintEl) {
       hintEl.textContent = missing.length
@@ -1494,12 +1495,21 @@
     aGrid.innerHTML = Object.values(DATA.ANOMALIES)
       .map((a) => {
         const selected = a.id === state.anomalyId ? "is-selected" : "";
-        const quals = a.abilities.map((ab) => `<span class="mini-tag">${escapeHtml(ab.quality)}</span>`).join("");
+        const abilitiesHtml = a.abilities
+          .map(
+            (ab, idx) =>
+              `<span class="arc-hover-chip arc-hover-chip--a" data-tip-ability="${escapeHtml(a.id)}:${idx}"><span class="arc-hover-name">${escapeHtml(
+                ab.name
+              )}</span><span class="arc-hover-sep"> - </span><span class="arc-hover-qual" data-tip-quality="${escapeHtml(
+                ab.quality
+              )}">${escapeHtml(ab.quality)}</span></span>`
+          )
+          .join(`<span class="arc-hover-pipe" aria-hidden="true">|</span>`);
         return `
-          <button class="arc-option-card ${selected}" data-pick-anomaly="${a.id}">
+          <button type="button" class="arc-option-card ${selected}" data-pick-anomaly="${a.id}">
             <span class="opt-name">${escapeHtml(a.name)}</span>
             <span class="opt-tagline">${escapeHtml(a.tagline)}</span>
-            <div class="opt-meta">${quals}</div>
+            <div class="opt-meta opt-meta--abilities">${abilitiesHtml}</div>
           </button>
         `;
       })
@@ -1514,12 +1524,16 @@
       .map((r) => {
         const selected = r.id === state.realityId ? "is-selected" : "";
         return `
-          <button class="arc-option-card ${selected}" data-pick-reality="${r.id}">
+          <button type="button" class="arc-option-card ${selected}" data-pick-reality="${r.id}">
             <span class="opt-name">${escapeHtml(r.name)}</span>
             <span class="opt-tagline">${escapeHtml(r.tagline)}</span>
-            <div class="opt-meta">
-              <span class="mini-tag">Trigger: ${escapeHtml(r.triggerTitle)}</span>
-              <span class="mini-tag">Track: ${escapeHtml(r.trackName)}</span>
+            <div class="opt-meta opt-meta--reality">
+              <span class="arc-hover-chip arc-hover-chip--r" data-tip-reality="${escapeHtml(r.id)}:trigger">Trigger: ${escapeHtml(
+          r.triggerTitle
+        )}</span>
+              <span class="arc-hover-chip arc-hover-chip--r" data-tip-reality="${escapeHtml(r.id)}:release">Release: ${escapeHtml(
+          r.burnoutTitle
+        )}</span>
             </div>
           </button>
         `;
@@ -1535,11 +1549,15 @@
       .map((c) => {
         const selected = c.id === state.competencyId ? "is-selected" : "";
         return `
-          <button class="arc-option-card ${selected}" data-pick-competency="${c.id}">
+          <button type="button" class="arc-option-card ${selected}" data-pick-competency="${c.id}">
             <span class="opt-name">${escapeHtml(c.name)}</span>
             <span class="opt-tagline">${escapeHtml(c.tagline)}</span>
-            <div class="opt-meta">
-              <span class="mini-tag">Req: ${escapeHtml(c.initialRequisition.name)}</span>
+            <div class="opt-meta opt-meta--comp">
+              <span class="arc-hover-chip arc-hover-chip--c" data-tip-comp="${escapeHtml(c.id)}:prime">Prime Directive</span>
+              <span class="arc-hover-chip arc-hover-chip--c" data-tip-comp="${escapeHtml(c.id)}:behaviors">Behaviors</span>
+              <span class="arc-hover-chip arc-hover-chip--c" data-tip-comp="${escapeHtml(c.id)}:req">Req: ${escapeHtml(
+          c.initialRequisition.name
+        )}</span>
             </div>
           </button>
         `;
@@ -1657,7 +1675,7 @@
     const r = getReality();
     const wrap = document.getElementById("realityPreview");
     if (!r) {
-      wrap.innerHTML = `<div class="drawer-box drawer-box--r"><p class="muted">Select a Reality above to view its Reality Trigger, Burnout Release, and choose your Closest Relationship (6 Connection).</p></div>`;
+      wrap.innerHTML = `<div class="drawer-box drawer-box--r"><p class="muted">Select a Reality above to view its Reality Trigger, Burnout Release, and star your closest Relationship.</p></div>`;
       return;
     }
 
@@ -1667,33 +1685,24 @@
       .map((m, idx) => {
         const rel = state.relationships[idx] || { name: "", playedBy: "", connection: 3, bonusId: "", bonus: "" };
         const isClosest = state.closestRelIndex === idx;
-        const selectedBonus = getBonusById(rel.bonusId);
-        const showCustom = rel.bonusId === "custom" || (!rel.bonusId && rel.bonus);
 
         return `
           <div class="matrix-anchor-card ${isClosest ? "is-closest" : ""}">
-            <div class="matrix-anchor-top">
-              <span class="matrix-anchor-num">Anchor ${idx + 1} · ${rel.connection} Connection</span>
-              <button type="button" class="btn-closest ${isClosest ? "is-closest" : ""}" data-builder-closest="${idx}">
-                ${isClosest ? "★ Closest (6 Connection)" : "☆ Set as Closest (6)"}
-              </button>
+            <div class="matrix-anchor-top matrix-anchor-top--star">
+              <div class="matrix-anchor-prompt">${escapeHtml(m.prompt)}</div>
+              <button
+                type="button"
+                class="btn-rel-star ${isClosest ? "is-closest" : ""}"
+                data-builder-closest="${idx}"
+                aria-label="${isClosest ? "Closest relationship selected" : "Star as closest relationship"}"
+                aria-pressed="${isClosest ? "true" : "false"}"
+                title="${isClosest ? "Closest relationship" : "Star as closest relationship"}"
+              >${isClosest ? "★" : "☆"}</button>
             </div>
-            <div class="matrix-anchor-prompt">${escapeHtml(m.prompt)}</div>
             <div class="matrix-anchor-examples">Examples: ${escapeHtml(m.examples)}</div>
             <div class="matrix-anchor-inputs">
               <input type="text" class="matrix-input" data-builder-rel="${idx}" data-field="name" value="${escapeHtml(rel.name)}" placeholder="Relationship Name" />
               <input type="text" class="matrix-input" data-builder-rel="${idx}" data-field="playedBy" value="${escapeHtml(rel.playedBy)}" placeholder="Played by (another player)" />
-            </div>
-            <div class="matrix-anchor-bonus">
-              <label class="matrix-bonus-label">Connection Bonus</label>
-              ${buildBonusSelectHtml(rel, idx, "data-builder-bonus-select")}
-              ${
-                selectedBonus
-                  ? `<div class="rel-bonus-desc"><strong>${escapeHtml(selectedBonus.name)}:</strong> ${escapeHtml(selectedBonus.description)}</div>`
-                  : showCustom
-                  ? `<input type="text" class="matrix-input" style="margin-top:6px" data-builder-rel="${idx}" data-field="bonus" value="${escapeHtml(rel.bonus)}" placeholder="Describe custom Connection Bonus..." />`
-                  : ""
-              }
             </div>
           </div>
         `;
@@ -1722,17 +1731,17 @@
         </div>
         ${renderDetailTableHtml(r.detailTable, state.realityDetail, "realityDetail")}
 
-        <!-- Relationship Matrix + Closest Relationship Picker -->
+        <!-- Relationships + Closest Star Picker -->
         <div class="closest-matrix-panel ${needClosest ? "needs-selection" : ""}">
           <div class="closest-matrix-head">
             <div>
-              <h3>Relationship Matrix — Choose Your Closest Relationship (6 Connection)</h3>
-              <p>You begin with <strong>3 Relationships</strong>. Designate the one you are closest to for <strong>6 Connection</strong>; the other two automatically start at <strong>3 Connection</strong>.</p>
+              <h3>Relationships</h3>
+              <p>Star the relationship which you have the closest connection to.</p>
             </div>
             ${
               needClosest
-                ? `<span class="closest-required-badge">Action Needed: Pick 1 Closest</span>`
-                : `<span class="closest-done-badge">✓ Closest Selected (6 Connection)</span>`
+                ? `<span class="closest-required-badge">Action Needed: Star 1 Closest</span>`
+                : `<span class="closest-done-badge">✓ Closest Starred</span>`
             }
           </div>
           <div class="matrix-anchors-grid">${matrixCardsHtml}</div>
@@ -1755,24 +1764,13 @@
         renderPrintDossier();
       });
     });
-    wrap.querySelectorAll("[data-builder-bonus-select]").forEach((sel) => {
-      sel.addEventListener("change", () => {
-        const idx = parseInt(sel.dataset.builderBonusSelect, 10);
-        state.relationships[idx].bonusId = sel.value;
-        if (sel.value !== "custom") state.relationships[idx].bonus = "";
-        saveState();
-        renderRealityPreview();
-        renderRelationships();
-        renderPrintDossier();
-      });
-    });
   }
 
   function buildAssessmentQuestionsHtml(comp) {
     const qaTotals = computeAssessmentQA();
     const chosenBadges = Object.entries(qaTotals)
       .filter(([, val]) => val > 0)
-      .map(([q, val]) => `<span class="qa-summary-pill">+${val} ${escapeHtml(q)}</span>`)
+      .map(([q, val]) => `<span class="qa-summary-pill" data-tip-quality="${escapeHtml(q)}">+${val} ${escapeHtml(q)}</span>`)
       .join("");
 
     const questionsHtml = comp.assessment
@@ -1784,7 +1782,7 @@
             return `
               <button type="button" class="assess-opt-btn ${isChosen}" data-assess-q="${qIdx}" data-assess-opt="${optIdx}">
                 <span class="assess-opt-text">▸ ${escapeHtml(opt.text)}</span>
-                <span class="assess-qa-badge">+${opt.amount} ${escapeHtml(opt.quality)}</span>
+                <span class="assess-qa-badge" data-tip-quality="${escapeHtml(opt.quality)}">+${opt.amount} ${escapeHtml(opt.quality)}</span>
               </button>
             `;
           })
@@ -1873,7 +1871,6 @@
               <h3>Self-Assessment — Choose Your Quality Assurances (1, 2, 3)</h3>
               <p>Answer questions 1, 2, and 3 for <strong>${escapeHtml(c.fullName)}</strong> to increase your Maximum Quality Assurances by <strong>+3</strong> in each chosen Quality (9 total).</p>
             </div>
-            <button type="button" class="btn btn--primary btn--sm" id="btnBuilderToSheet" ${isArcCreationComplete() ? "" : "disabled"}>Confirm Agent &amp; Open Sheet →</button>
           </div>
           ${buildAssessmentQuestionsHtml(c)}
         </div>
@@ -1896,14 +1893,6 @@
         renderPage1();
       });
     });
-
-    const jumpBtn = wrap.querySelector("#btnBuilderToSheet");
-    if (jumpBtn) {
-      jumpBtn.addEventListener("click", () => {
-        const topConfirm = document.getElementById("btnGoToSheet");
-        if (topConfirm) topConfirm.click();
-      });
-    }
   }
 
   /* --------------------------------------------------------------------------
@@ -2138,7 +2127,7 @@
           </div>
           <div class="qa-track-col">
             <div class="qa-name-line">
-              <span class="qa-name">${escapeHtml(q)}</span>
+              <span class="qa-name qa-name--tip" data-tip-quality="${escapeHtml(q)}">${escapeHtml(q)}</span>
               <span class="qa-current-readout">${avail} / ${max} avail</span>
             </div>
             <svg class="qa-pips-svg" viewBox="0 0 ${svgW} ${pipH + 4}">
@@ -6551,10 +6540,177 @@
     });
   }
 
+  function initRichTooltips() {
+    let tipEl = document.getElementById("taRichTooltip");
+    if (!tipEl) {
+      tipEl = document.createElement("div");
+      tipEl.id = "taRichTooltip";
+      tipEl.className = "ta-rich-tooltip";
+      tipEl.setAttribute("role", "tooltip");
+      tipEl.hidden = true;
+      document.body.appendChild(tipEl);
+    }
+
+    let currentTrigger = null;
+
+    const buildTooltipHtml = (el) => {
+      if (el.dataset.tipQuality) {
+        const q = el.dataset.tipQuality;
+        const desc = (DATA.QUALITY_DESCRIPTIONS && DATA.QUALITY_DESCRIPTIONS[q]) || "";
+        if (!desc) return "";
+        return `
+          <div class="tip-head tip-head--c">
+            <span class="tip-title">${escapeHtml(q)}</span>
+            <span class="tip-badge">Quality</span>
+          </div>
+          <p class="tip-body">${escapeHtml(desc)}</p>
+        `;
+      }
+      if (el.dataset.tipAbility) {
+        const [aId, idxStr] = el.dataset.tipAbility.split(":");
+        const a = DATA.ANOMALIES[aId];
+        const ab = a && a.abilities[parseInt(idxStr, 10)];
+        if (!ab) return "";
+        return `
+          <div class="tip-head tip-head--a">
+            <span class="tip-title">${escapeHtml(ab.name)}</span>
+            <span class="tip-badge">${escapeHtml(ab.quality)}</span>
+          </div>
+          <p class="tip-body">${escapeHtml(ab.trigger)}</p>
+          <div class="tip-outcomes">
+            <div><strong class="tip-ok">✓ Success:</strong> ${escapeHtml(ab.success)}</div>
+            <div><strong class="tip-bonus">★ ${escapeHtml(ab.bonusCondition || "Bonus")}:</strong> ${escapeHtml(ab.bonus)}</div>
+            <div><strong class="tip-fail">✕ Failure:</strong> ${escapeHtml(ab.failure)}</div>
+          </div>
+        `;
+      }
+      if (el.dataset.tipReality) {
+        const [rId, kind] = el.dataset.tipReality.split(":");
+        const r = DATA.REALITIES[rId];
+        if (!r) return "";
+        if (kind === "trigger") {
+          return `
+            <div class="tip-head tip-head--r">
+              <span class="tip-title">${escapeHtml(r.triggerTitle)}</span>
+              <span class="tip-badge tip-badge--r">Reality Trigger</span>
+            </div>
+            <p class="tip-body">${escapeHtml(r.triggerText.split("\n\n")[0])}</p>
+          `;
+        }
+        if (kind === "release") {
+          return `
+            <div class="tip-head tip-head--r">
+              <span class="tip-title">${escapeHtml(r.burnoutTitle)}</span>
+              <span class="tip-badge tip-badge--r">Burnout Release</span>
+            </div>
+            <p class="tip-body">${escapeHtml(r.burnoutText)}</p>
+          `;
+        }
+      }
+      if (el.dataset.tipComp) {
+        const [cId, kind] = el.dataset.tipComp.split(":");
+        const c = DATA.COMPETENCIES[cId];
+        if (!c) return "";
+        if (kind === "prime") {
+          const body =
+            c.primeDirectiveOptions.length > 1
+              ? c.primeDirectiveOptions.map((o) => `<div>• ${escapeHtml(o)}</div>`).join("")
+              : `<p class="tip-body">${escapeHtml(c.primeDirectiveOptions[0])}</p>`;
+          return `
+            <div class="tip-head tip-head--c">
+              <span class="tip-title">Prime Directive</span>
+              <span class="tip-badge">${escapeHtml(c.name)}</span>
+            </div>
+            ${body}
+          `;
+        }
+        if (kind === "behaviors") {
+          return `
+            <div class="tip-head tip-head--c">
+              <span class="tip-title">Sanctioned Behaviors</span>
+              <span class="tip-badge">${escapeHtml(c.name)}</span>
+            </div>
+            <div class="tip-list">${c.sanctionedBehaviors.map((b) => `<div>▸ ${escapeHtml(b)}</div>`).join("")}</div>
+          `;
+        }
+        if (kind === "req") {
+          return `
+            <div class="tip-head tip-head--c">
+              <span class="tip-title">${escapeHtml(c.initialRequisition.name)}</span>
+              <span class="tip-badge">Initial Requisition</span>
+            </div>
+            <p class="tip-body">${escapeHtml(c.initialRequisition.effect)}</p>
+          `;
+        }
+      }
+      return "";
+    };
+
+    const positionTooltip = (anchor) => {
+      const rect = anchor.getBoundingClientRect();
+      tipEl.hidden = false;
+      const tipRect = tipEl.getBoundingClientRect();
+      const pad = 12;
+      let left = rect.left + rect.width / 2 - tipRect.width / 2;
+      left = Math.max(pad, Math.min(window.innerWidth - tipRect.width - pad, left));
+      let top = rect.top - tipRect.height - 10;
+      if (top < pad) {
+        top = rect.bottom + 10;
+      }
+      if (top + tipRect.height > window.innerHeight - pad) {
+        top = Math.max(pad, window.innerHeight - tipRect.height - pad);
+      }
+      tipEl.style.left = `${Math.round(left)}px`;
+      tipEl.style.top = `${Math.round(top)}px`;
+    };
+
+    const showFor = (el) => {
+      const html = buildTooltipHtml(el);
+      if (!html) return;
+      currentTrigger = el;
+      tipEl.innerHTML = html;
+      positionTooltip(el);
+    };
+
+    const hide = () => {
+      currentTrigger = null;
+      tipEl.hidden = true;
+    };
+
+    const TIP_SELECTOR = "[data-tip-quality], [data-tip-ability], [data-tip-reality], [data-tip-comp]";
+
+    document.addEventListener("mouseover", (e) => {
+      const hit = e.target && e.target.closest ? e.target.closest(TIP_SELECTOR) : null;
+      if (!hit) {
+        if (currentTrigger) hide();
+        return;
+      }
+      if (hit !== currentTrigger) showFor(hit);
+    });
+
+    document.addEventListener("mouseout", (e) => {
+      if (!currentTrigger) return;
+      const next = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest(TIP_SELECTOR) : null;
+      if (!next) hide();
+    });
+
+    document.addEventListener("focusin", (e) => {
+      const hit = e.target && e.target.closest ? e.target.closest(TIP_SELECTOR) : null;
+      if (hit) showFor(hit);
+    });
+
+    document.addEventListener("focusout", () => {
+      if (currentTrigger) hide();
+    });
+
+    window.addEventListener("scroll", hide, true);
+  }
+
   async function bootstrapApp() {
     registerPwaSupport();
     initGlobalEvents();
     initMultiUserEvents();
+    initRichTooltips();
     try {
       const res = await apiFetch("/api/auth/me");
       await onAuthenticated(res.user);

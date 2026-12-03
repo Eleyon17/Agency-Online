@@ -15,6 +15,27 @@ window.TA_DATA = (function () {
     "Subtlety"
   ];
 
+  const QUALITY_DESCRIPTIONS = {
+    Attentiveness:
+      "Showing attention to detail, understanding complicated information, and discovering what someone is trying to hide.",
+    Duplicity:
+      "Lying, convincing while unconvinced, and supporting while internally unsupportive.",
+    Dynamism:
+      "Aggressing, dominating, taking action, and using force to get your point across.",
+    Empathy:
+      "Relating to other people, expressing concern, finding weaknesses, and connecting.",
+    Initiative:
+      "Forward thinking, moving quickly, and handling things before they become a problem.",
+    Persistence:
+      "Refusing to back down, putting pressure on, overwhelming and irritating into action.",
+    Presence:
+      "Standing out in a room, commanding a group, inspiring and intimidating.",
+    Professionalism:
+      "Showing poise under pressure, resisting distraction, interrupting mind-altering effects.",
+    Subtlety:
+      "Working quietly, avoiding unnecessary attention, and performing actions with careful precision."
+  };
+
   const ANOMALIES = {
     whisper: {
       id: "whisper",
@@ -1771,6 +1792,7 @@ window.TA_DATA = (function () {
 
   return {
     QUALITIES,
+    QUALITY_DESCRIPTIONS,
     ANOMALIES,
     REALITIES,
     COMPETENCIES,

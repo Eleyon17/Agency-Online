@@ -395,11 +395,7 @@
           <div class="builder-hero-copy">
             <div class="hero-eyebrow">NEW AGENT INTAKE // ONE-TIME A.R.C. SELECTION</div>
             <h1>Assemble Your Field Agent</h1>
-            <p>Manually choose your <strong>Anomaly</strong>, <strong>Reality</strong>, and <strong>Competency</strong>, pick your <strong>Closest Relationship (6)</strong>, and answer your <strong>1·2·3 Self-Assessment</strong>. Once confirmed, your A.R.C. locks onto your sheet.</p>
-          </div>
-          <div class="status-actions">
-            <button type="button" class="btn btn--primary" id="btnGoToSheet" disabled>Confirm Agent &amp; Open Sheet →</button>
-            <div class="builder-gate-hint muted" id="builderGateHint">Select Anomaly, Reality, Competency, Closest Anchor, and all 3 Self-Assessment answers to proceed.</div>
+            <p>Manually choose your <strong>Anomaly</strong>, <strong>Reality</strong>, and <strong>Competency</strong>, star your <strong>Closest Relationship</strong>, and answer your <strong>1·2·3 Self-Assessment</strong>. Once confirmed, your A.R.C. locks onto your sheet.</p>
           </div>
         </div>
 
@@ -426,10 +422,10 @@
             </div>
           </div>
           <div class="status-step status-step--r" id="stepStatusClosest">
-            <span class="step-dot step-dot--r">6★</span>
+            <span class="step-dot step-dot--r">★</span>
             <div class="step-info">
-              <span class="step-label">Closest Anchor</span>
-              <strong id="statusClosestSummary">Pick Closest!</strong>
+              <span class="step-label">Closest Relationship</span>
+              <strong id="statusClosestSummary">Star Closest!</strong>
             </div>
           </div>
           <div class="status-step status-step--c" id="stepStatusQA">
@@ -470,7 +466,7 @@
             </svg>
             <div>
               <h2>Reality <span class="arc-pill-hint arc-pill-hint--r">Life &amp; Relationships</span></h2>
-              <p>Sets your Reality Trigger, Burnout Release, and 3 starting Relationships.</p>
+              <p>Your mundane life outside the Agency. Sets your <strong>Reality Trigger</strong> (a recurring personal situation that disrupts your life if ignored), <strong>Burnout Release</strong> (an activity that clears accumulated Burnout), and 3 starting Relationships.</p>
             </div>
           </div>
         </div>
@@ -488,12 +484,18 @@
             </svg>
             <div>
               <h2>Competency <span class="arc-pill-hint arc-pill-hint--c">Directive &amp; Quality Assurances</span></h2>
-              <p>Defines your Prime Directive, Sanctioned Behaviors, Initial Requisition, and <strong>1·2·3 Self-Assessment</strong>.</p>
+              <p>Your role inside the Agency. Defines your <strong>Prime Directive</strong> (a strict rule you must never break), <strong>Sanctioned Behaviors</strong> (actions that earn Commendations), your <strong>Initial Requisition</strong> (an Agency-issued tool), and <strong>Quality Assurances</strong> (points you spend to improve your rolls via the <strong>1·2·3 Self-Assessment</strong>).</p>
             </div>
           </div>
         </div>
         <div class="arc-grid" id="competencyGrid"></div>
         <div class="arc-detail-drawer" id="competencyPreview"></div>
+      </div>
+
+      <!-- Bottom-Right Confirmation Footer (button appears once A.R.C. is complete) -->
+      <div class="builder-confirm-footer" id="builderConfirmFooter">
+        <div class="builder-gate-hint muted" id="builderGateHint">Select Anomaly, Reality, Competency, Closest Relationship, and all 3 Self-Assessment answers to proceed.</div>
+        <button type="button" class="btn btn--primary" id="btnGoToSheet" hidden disabled>Confirm Agent &amp; Open Sheet →</button>
       </div>
     </section>
 
