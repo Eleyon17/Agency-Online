@@ -1184,15 +1184,237 @@ body.is-drawer-open .fab-menu-btn {
   color: var(--ink-soft);
 }
 
-.group-char-row {
+.builder-gate-hint {
+  font-size: 11.5px;
+  max-width: 300px;
+  margin-top: 5px;
+  line-height: 1.35;
+}
+
+.preview-outcomes {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.preview-outcome-line--ok strong { color: var(--blue); }
+.preview-outcome-line--bonus strong { color: #2b6cb0; }
+.preview-outcome-line--fail strong { color: var(--red); }
+
+/* GM Game Dashboard */
+.gm-dashboard-section {
+  margin-bottom: 18px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--ink);
+}
+
+.gm-dash-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.gm-dash-header h3 {
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.gm-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gm-dash-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.gm-dash-card--wide {
+  grid-column: 1 / -1;
+}
+
+.gm-dash-card--chaos { border-left: 4px solid var(--red); }
+.gm-dash-card--anomaly { border-left: 4px solid var(--blue); }
+.gm-dash-card--loose { border-left: 4px solid var(--yellow); }
+.gm-dash-card--obj { border-left: 4px solid var(--red); }
+
+.gm-dash-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gm-dash-card-head h4 {
+  font-size: 14.5px;
+  font-weight: 800;
+}
+
+.gm-chaos-bar {
   padding: 10px 12px;
-  border: 1px solid var(--line-soft);
   border-radius: 9px;
-  margin-bottom: 8px;
+  background: var(--red-tint);
+  border: 1px solid rgba(200, 30, 43, 0.25);
+}
+
+.gm-dash-lbl {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--red);
+  margin-bottom: 6px;
+}
+
+.gm-chaos-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gm-chaos-num {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--red);
+  width: 72px;
+  text-align: center;
+  border: 1.5px solid var(--red);
+  border-radius: 7px;
+  padding: 3px 6px;
+  background: #fff;
+}
+
+.gm-dash-fields,
+.gm-dash-fields-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gm-dash-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gm-dash-field > span {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.gm-dash-field input,
+.gm-dash-field select,
+.gm-dash-field textarea,
+.gm-dash-item input[type="text"],
+.gm-dash-item select,
+.gm-dash-item textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-size: 13px;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: #fff;
+}
+
+.gm-dash-field input:focus,
+.gm-dash-field select:focus,
+.gm-dash-field textarea:focus,
+.gm-dash-item input[type="text"]:focus,
+.gm-dash-item select:focus,
+.gm-dash-item textarea:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px rgba(25, 75, 156, 0.12);
+}
+
+.gm-dash-subhead {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.gm-dash-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gm-dash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gm-dash-loc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gm-dash-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-soft);
+}
+
+.gm-dash-item.is-done,
+.gm-dash-item.is-resolved {
+  opacity: 0.68;
+}
+
+.gm-dash-item-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.gm-dash-subinput {
+  width: 100%;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: #fff;
 }
 
 /* Sticky Player Sheet Jump Subnav */
@@ -1989,14 +2211,8 @@ body.is-drawer-open .fab-menu-btn {
   display: flex;
   align-items: center;
   gap: 10px;
-  cursor: pointer;
   padding: 4px 8px;
   border-radius: 8px;
-  transition: background 0.14s ease;
-}
-
-.p1-arc-row:hover {
-  background: var(--surface-subtle);
 }
 
 .p1-tri {
@@ -4882,7 +5098,11 @@ body.is-drawer-open .fab-menu-btn {
 }
 
 @media (max-width: 960px) {
-  .gm-console-grid {
+  .gm-console-grid,
+  .gm-dash-grid,
+  .gm-dash-fields,
+  .gm-dash-fields-2,
+  .gm-dash-loc-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

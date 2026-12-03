@@ -143,7 +143,7 @@
         </div>
         <span class="drawer-game-tag" id="drawerActiveGameBadge" hidden>No Game</span>
       </div>
-      <div class="arc-pill-bar drawer-arc-pills" id="topArcSummary" title="Jump to A.R.C. Creation">
+      <div class="arc-pill-bar drawer-arc-pills" id="topArcSummary" title="Active A.R.C.">
         <span class="arc-chip arc-chip--a">
           <span class="chip-tri">A</span>
           <span id="pillAnomaly">Select Anomaly</span>
@@ -160,9 +160,9 @@
     </div>
 
     <div class="nav-drawer-scroll">
-      <div class="nav-drawer-group-label">Account &amp; Games</div>
+      <div class="nav-drawer-group-label" id="navAccountGroupLabel">Account &amp; Games</div>
       <nav class="nav-drawer-list" role="tablist" aria-label="Dossier Sections">
-        <button type="button" class="drawer-nav-btn" data-tab="characters" role="tab" aria-selected="false">
+        <button type="button" class="drawer-nav-btn" id="navBtnCharacters" data-tab="characters" role="tab" aria-selected="false">
           <span class="drawer-badge drawer-badge--ink">ID</span>
           <span class="drawer-btn-copy">
             <strong>My Characters</strong>
@@ -171,25 +171,17 @@
           <span class="drawer-count-pill drawer-count-pill--ink" id="tabCharCount">0</span>
         </button>
 
-        <button type="button" class="drawer-nav-btn" data-tab="games" role="tab" aria-selected="false">
+        <button type="button" class="drawer-nav-btn" id="navBtnGames" data-tab="games" role="tab" aria-selected="false">
           <span class="drawer-badge drawer-badge--gm">GM</span>
           <span class="drawer-btn-copy">
-            <strong>Games &amp; GM Console</strong>
-            <span>Group agents, live logs &amp; sheet view</span>
+            <strong id="navGamesTitle">Games</strong>
+            <span id="navGamesSub">Join a game with an invite code</span>
           </span>
           <span class="drawer-count-pill drawer-count-pill--ink" id="tabGameCount">0</span>
         </button>
 
         <div class="drawer-character-nav" id="drawerCharacterNav">
           <div class="nav-drawer-group-label" style="margin-top:10px">Current Character</div>
-
-          <button type="button" class="drawer-nav-btn is-active" data-tab="builder" role="tab" aria-selected="true">
-            <span class="drawer-badge drawer-badge--arc">ARC</span>
-            <span class="drawer-btn-copy">
-              <strong>A.R.C. Creation</strong>
-              <span>Anomaly, Reality, Competency &amp; QAs</span>
-            </span>
-          </button>
 
           <div class="drawer-nav-group">
             <button type="button" class="drawer-nav-btn" data-tab="sheet" role="tab" aria-selected="false">
@@ -259,18 +251,14 @@
        MAIN WORKSPACE
        ====================================================================== -->
   <main class="workspace" id="mainWorkspace" hidden>
-    <!-- GM SHEET MIRROR BAR (WHEN GM INSPECTS A PLAYER'S CHARACTER) -->
+    <!-- GM SHEET EDITOR BAR (WHEN GM OPENS A PLAYER'S CHARACTER IN THEIR GAME) -->
     <div class="gm-inspect-bar no-print" id="gmInspectBar" hidden>
       <div class="gm-inspect-info">
-        <span class="gm-inspect-badge">GM MIRROR</span>
-        <strong id="gmInspectAgentLabel">Viewing Agent</strong>
+        <span class="gm-inspect-badge">GM CONTROL</span>
+        <strong id="gmInspectAgentLabel">Editing Agent</strong>
       </div>
       <div class="gm-inspect-controls">
         <select id="gmInspectSwitcher" class="quick-select" aria-label="Switch viewed character"></select>
-        <label class="toggle-chip gm-edit-toggle">
-          <input type="checkbox" id="toggleGmEditMode" />
-          <span>Allow GM Edits</span>
-        </label>
         <button type="button" class="btn btn--ghost btn--sm" id="btnExitGmInspect">← GM Console</button>
       </div>
     </div>
@@ -298,36 +286,33 @@
     </section>
 
     <!-- ====================================================================
-         TAB: GAMES & GM CONSOLE (GROUPING, INVITE CODES, CHANGE LOG & VIEW SHEET)
+         TAB: GAMES & GM CONSOLE (SEPARATED PLAYER JOIN VS GM DASHBOARD)
          ==================================================================== -->
     <section class="tab-panel no-print" id="tab-games" data-panel="games">
       <div class="paper-sheet sheet-section--c">
         <div class="subpage-header">
           <div>
-            <h2 class="page-big-title">Games &amp; GM Console</h2>
-            <p class="subpage-sub">Group characters into a Game so the GM can monitor live character changes and view any Agent's sheet.</p>
-          </div>
-          <div class="subpage-right" id="gamesHeaderActions">
-            <button type="button" class="btn btn--outline-red btn--sm" id="btnBecomeGm" hidden>Enable GM Tools</button>
+            <h2 class="page-big-title" id="gamesPageTitle">Games</h2>
+            <p class="subpage-sub" id="gamesPageSub">Join a game using your GM's code and choose which character to bring.</p>
           </div>
         </div>
 
         <div class="games-top-cards">
-          <!-- Player Join Card -->
-          <div class="game-action-card">
-            <h3>Join a Game by Invite Code</h3>
-            <p>Select one of your characters and enter a GM's invite code.</p>
+          <!-- Player Join Card (Player accounts only) -->
+          <div class="game-action-card" id="playerJoinGameCard" hidden>
+            <h3>Join a Game with Code</h3>
+            <p>Select which character you want to bring and enter the GM's invite code.</p>
             <div class="game-inline-form">
-              <select id="joinGameCharSelect" class="quick-select" aria-label="Character to join game"></select>
+              <select id="joinGameCharSelect" class="quick-select" aria-label="Character to bring to game"></select>
               <input type="text" id="joinGameCodeInput" class="pw-code-input" placeholder="ARC-XXXX" maxlength="12" />
               <button type="button" class="btn btn--primary btn--sm" id="btnJoinGameByCode">Join Game</button>
             </div>
           </div>
 
-          <!-- GM Create Game Card -->
+          <!-- GM Create Game Card (GM accounts only) -->
           <div class="game-action-card game-action-card--gm" id="gmCreateGameCard" hidden>
-            <h3>Create a New Game</h3>
-            <p>Group characters together to track live sheet edits and inspect player views.</p>
+            <h3>Host a New Game</h3>
+            <p>Generates a shareable Game Code. Players enter that code to bring their characters into your game.</p>
             <div class="game-inline-form">
               <input type="text" id="gameNameInput" class="notes-input-inline" placeholder="Game Name (e.g. Branch 404)" maxlength="80" />
               <input type="text" id="gameDescInput" class="notes-input-inline" placeholder="Campaign note (optional)" maxlength="180" />
@@ -346,26 +331,35 @@
               <p class="muted" id="gmGameMeta"></p>
             </div>
             <div class="gm-game-banner-actions">
-              <span class="invite-code-pill">
-                Invite: <strong id="gmInviteCodeBadge">ARC-0000</strong>
+              <span class="invite-code-pill" id="gmInviteCodeWrap" hidden>
+                Game Code: <strong id="gmInviteCodeBadge">ARC-0000</strong>
               </span>
-              <button type="button" class="btn btn--ghost btn--sm" id="btnCopyInvite">Copy Code</button>
-              <button type="button" class="btn btn--primary btn--sm" id="btnOpenGroupModal" hidden>+ Group Characters</button>
+              <button type="button" class="btn btn--ghost btn--sm" id="btnCopyInvite" hidden>Copy Code</button>
+              <button type="button" class="btn btn--outline-red btn--sm" id="btnRegenerateInvite" hidden>↻ New Code</button>
               <button type="button" class="btn btn--ghost btn--sm" id="btnRefreshGame">↻ Refresh</button>
               <button type="button" class="btn btn--danger-ghost btn--sm" id="btnDeleteGame" hidden>Delete Game</button>
             </div>
           </div>
 
-          <div class="gm-console-grid">
+          <!-- GM Game Dashboard & Case Planner (GM accounts only) -->
+          <div id="gmDashboardSection" class="gm-dashboard-section" hidden>
+            <div class="gm-panel-head" style="margin-bottom:12px">
+              <h3>GM Case Dashboard &amp; Prep</h3>
+              <span id="gmDashboardSyncBadge" class="mini-tag">Synced</span>
+            </div>
+            <div id="gmDashboardContainer"></div>
+          </div>
+
+          <div class="gm-console-grid" id="gmConsoleGrid">
             <div class="gm-panel">
               <div class="gm-panel-head">
-                <h3>Grouped Characters</h3>
-                <span class="muted">Click <strong>View Sheet</strong> to see exactly what they see</span>
+                <h3>Characters in Game</h3>
+                <span class="muted" id="gmRosterSub">Agents who joined with your Game Code</span>
               </div>
               <div id="gmRosterList" class="gm-roster-list"></div>
             </div>
 
-            <div class="gm-panel" id="gmLogCard">
+            <div class="gm-panel" id="gmLogCard" hidden>
               <div class="gm-panel-head">
                 <h3>Character Change Log</h3>
                 <div class="gm-log-filters">
@@ -381,7 +375,7 @@
                     <option value="requisitions">Requisitions</option>
                     <option value="identity">Identity</option>
                     <option value="notes">Notes</option>
-                    <option value="game">Game Grouping</option>
+                    <option value="game">Game Joining</option>
                   </select>
                 </div>
               </div>
@@ -393,18 +387,19 @@
     </section>
 
     <!-- ====================================================================
-         TAB: A.R.C. CREATION & QUALITY ASSURANCE SELF-ASSESSMENT
+         NEW CHARACTER A.R.C. CREATION (ONLY SHOWN WHILE CREATING A NEW CHARACTER)
          ==================================================================== -->
-    <section class="tab-panel is-active no-print" id="tab-builder" data-panel="builder">
+    <section class="tab-panel no-print" id="tab-builder" data-panel="builder">
       <div class="builder-hero">
         <div class="builder-hero-top">
           <div class="builder-hero-copy">
-            <div class="hero-eyebrow">FORM A-R-C // CHARACTER CREATION</div>
-            <h1>Build Your Field Agent</h1>
-            <p>Pick your <strong>Anomaly</strong>, <strong>Reality</strong>, and <strong>Competency</strong>, choose your <strong>Closest Relationship (6)</strong>, and lock in your <strong>1·2·3 Quality Assurances</strong>.</p>
+            <div class="hero-eyebrow">NEW AGENT INTAKE // ONE-TIME A.R.C. SELECTION</div>
+            <h1>Assemble Your Field Agent</h1>
+            <p>Manually choose your <strong>Anomaly</strong>, <strong>Reality</strong>, and <strong>Competency</strong>, pick your <strong>Closest Relationship (6)</strong>, and answer your <strong>1·2·3 Self-Assessment</strong>. Once confirmed, your A.R.C. locks onto your sheet.</p>
           </div>
           <div class="status-actions">
-            <button type="button" class="btn btn--primary" id="btnGoToSheet">Open Player Sheet →</button>
+            <button type="button" class="btn btn--primary" id="btnGoToSheet" disabled>Confirm Agent &amp; Open Sheet →</button>
+            <div class="builder-gate-hint muted" id="builderGateHint">Select Anomaly, Reality, Competency, Closest Anchor, and all 3 Self-Assessment answers to proceed.</div>
           </div>
         </div>
 
@@ -528,14 +523,7 @@
       <!-- SECTION 1: AGENT OVERVIEW & QUALITY ASSURANCES -->
       <div class="paper-sheet sheet-section sheet-section--overview sheet-p1" id="sheet-sec-overview">
         <div class="sheet-toolbar no-print">
-          <div class="sheet-toolbar-group">
-            <span class="toolbar-label">A.R.C.:</span>
-            <select id="quickAnomaly" class="quick-select quick-select--a" aria-label="Quick select Anomaly"></select>
-            <select id="quickReality" class="quick-select quick-select--r" aria-label="Quick select Reality"></select>
-            <select id="quickCompetency" class="quick-select quick-select--c" aria-label="Quick select Competency"></select>
-          </div>
-          <div class="sheet-toolbar-group">
-            <button type="button" class="btn btn--outline-red btn--sm" id="btnOpenAssessmentModal">1·2·3 Self-Assessment</button>
+          <div class="sheet-toolbar-group" style="margin-left:auto">
             <button type="button" class="btn btn--ghost btn--sm" id="btnResetQA" title="Restore all Quality Assurances to their current MAX">Restore QA</button>
           </div>
         </div>
@@ -565,7 +553,7 @@
           </div>
 
           <div class="p1-arc-stack">
-            <div class="p1-arc-row p1-arc-row--a" data-jump="builder" title="Edit Anomaly in A.R.C. Creation">
+            <div class="p1-arc-row p1-arc-row--a">
               <svg viewBox="0 0 46 40" class="p1-tri" aria-hidden="true">
                 <polygon points="23,2 44,38 2,38" fill="#1852B8" />
                 <text x="23" y="33" text-anchor="middle" fill="#fff" font-size="19" font-weight="900" font-family="Outfit, sans-serif">A</text>
@@ -576,7 +564,7 @@
               </div>
             </div>
 
-            <div class="p1-arc-row p1-arc-row--r" data-jump="builder" title="Edit Reality in A.R.C. Creation">
+            <div class="p1-arc-row p1-arc-row--r">
               <svg viewBox="0 0 46 40" class="p1-tri" aria-hidden="true">
                 <polygon points="23,2 44,38 2,38" fill="#E5A412" />
                 <text x="23" y="33" text-anchor="middle" fill="#fff" font-size="19" font-weight="900" font-family="Outfit, sans-serif">R</text>
@@ -587,7 +575,7 @@
               </div>
             </div>
 
-            <div class="p1-arc-row p1-arc-row--c" data-jump="builder" title="Edit Competency in A.R.C. Creation">
+            <div class="p1-arc-row p1-arc-row--c">
               <svg viewBox="0 0 46 40" class="p1-tri" aria-hidden="true">
                 <polygon points="23,2 44,38 2,38" fill="#C81E2B" />
                 <text x="23" y="33" text-anchor="middle" fill="#fff" font-size="19" font-weight="900" font-family="Outfit, sans-serif">C</text>
@@ -732,14 +720,6 @@
             </div>
 
             <div class="qa-list" id="qaList"></div>
-
-            <div class="qa-cta-banner no-print" id="qaIncompleteBanner" hidden>
-              <div>
-                <strong>Finish 1·2·3 Self-Assessment</strong>
-                <p>Assign your 9 starting Quality Assurances.</p>
-              </div>
-              <button type="button" class="btn btn--primary btn--sm" id="btnBannerAssessment">Choose Now</button>
-            </div>
           </div>
         </div>
       </div>
@@ -1014,26 +994,6 @@
       </div>
     </section>
   </main>
-
-  <!-- ======================================================================
-       MODAL: GROUP CHARACTERS INTO GAME (GM CONSOLE)
-       ====================================================================== -->
-  <div class="modal-backdrop no-print" id="groupCharactersModal" hidden>
-    <div class="modal-card modal-card--lg" role="dialog" aria-modal="true" aria-labelledby="groupModalTitle">
-      <div class="modal-head">
-        <div>
-          <span class="modal-eyebrow">GAME ROSTER ASSIGNMENT</span>
-          <h2 id="groupModalTitle">Group Characters into <span id="groupModalGameName">Game</span></h2>
-        </div>
-        <button type="button" class="modal-close" id="closeGroupModal" aria-label="Close">×</button>
-      </div>
-      <div class="modal-body" id="groupModalList"></div>
-      <div class="modal-foot">
-        <span class="muted">Players can also self-join using the Game Invite Code.</span>
-        <button type="button" class="btn btn--primary" id="doneGroupModal">Done</button>
-      </div>
-    </div>
-  </div>
 
   <!-- ======================================================================
        MODAL: SELF-ASSESSMENT (1, 2, 3) QUICK EDITOR

@@ -94,6 +94,7 @@ def init_db() -> None:
                     description TEXT NOT NULL DEFAULT '',
                     invite_code TEXT UNIQUE NOT NULL,
                     gm_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    dashboard_json TEXT NOT NULL DEFAULT '{}',
                     created_at TEXT NOT NULL
                 );
 
@@ -102,9 +103,9 @@ def init_db() -> None:
                     owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     game_id TEXT REFERENCES games(id) ON DELETE SET NULL,
                     name TEXT NOT NULL DEFAULT '',
-                    anomaly_id TEXT NOT NULL DEFAULT 'whisper',
-                    reality_id TEXT NOT NULL DEFAULT 'caretaker',
-                    competency_id TEXT NOT NULL DEFAULT 'pr',
+                    anomaly_id TEXT NOT NULL DEFAULT '',
+                    reality_id TEXT NOT NULL DEFAULT '',
+                    competency_id TEXT NOT NULL DEFAULT '',
                     standing TEXT NOT NULL DEFAULT 'Trainee',
                     state_json TEXT NOT NULL,
                     version INTEGER NOT NULL DEFAULT 1,
@@ -132,6 +133,9 @@ def init_db() -> None:
                 CREATE INDEX IF NOT EXISTS idx_logs_char ON character_logs(character_id, id DESC);
                 """
             )
+            game_cols = {r["name"] for r in conn.execute("PRAGMA table_info(games)").fetchall()}
+            if "dashboard_json" not in game_cols:
+                conn.execute("ALTER TABLE games ADD COLUMN dashboard_json TEXT NOT NULL DEFAULT '{}'")
             conn.commit()
         finally:
             conn.close()
@@ -728,7 +732,7 @@ class AppHandler(BaseHTTPRequestHandler):
                             "id": r["id"],
                             "name": r["name"],
                             "description": r["description"],
-                            "inviteCode": r["invite_code"],
+                            "inviteCode": r["invite_code"] if r["gm_user_id"] == user["id"] else None,
                             "gmUserId": r["gm_user_id"],
                             "gmName": r["gm_name"],
                             "isGm": r["gm_user_id"] == user["id"],
@@ -778,8 +782,12 @@ class AppHandler(BaseHTTPRequestHandler):
                     roster = [serialize_character_summary(r) for r in roster_rows]
 
                     logs = []
-                    available = []
+                    dashboard = {}
                     if is_gm:
+                        try:
+                            dashboard = json.loads(game_row["dashboard_json"] or "{}")
+                        except Exception:
+                            dashboard = {}
                         after_id = 0
                         if "after_id" in query and query["after_id"]:
                             try:
@@ -817,18 +825,6 @@ class AppHandler(BaseHTTPRequestHandler):
                                 }
                             )
 
-                        # All registered characters so GM can group any player character into this game
-                        avail_rows = conn.execute(
-                            """
-                            SELECT c.*, u.display_name AS owner_name, g.name AS game_name, g.invite_code AS game_invite_code
-                            FROM characters c
-                            JOIN users u ON u.id = c.owner_id
-                            LEFT JOIN games g ON g.id = c.game_id
-                            ORDER BY u.display_name ASC, c.name ASC
-                            """
-                        ).fetchall()
-                        available = [serialize_character_summary(r) for r in avail_rows]
-
                     self.send_json(
                         200,
                         {
@@ -836,7 +832,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                 "id": game_row["id"],
                                 "name": game_row["name"],
                                 "description": game_row["description"],
-                                "inviteCode": game_row["invite_code"],
+                                "inviteCode": game_row["invite_code"] if is_gm else None,
                                 "gmUserId": game_row["gm_user_id"],
                                 "gmName": game_row["gm_name"],
                                 "isGm": is_gm,
@@ -844,7 +840,7 @@ class AppHandler(BaseHTTPRequestHandler):
                             },
                             "roster": roster,
                             "logs": logs,
-                            "availableCharacters": available,
+                            "dashboard": dashboard,
                         },
                     )
                     return
@@ -924,28 +920,14 @@ class AppHandler(BaseHTTPRequestHandler):
                     self.send_json(401, {"error": "Authentication required"})
                     return
 
-                if path == "/api/auth/role":
-                    new_role = str(body.get("role", "gm")).strip().lower()
-                    if new_role not in ("player", "gm"):
-                        self.send_json(400, {"error": "Invalid role"})
-                        return
-                    conn.execute("UPDATE users SET role = ? WHERE id = ?", (new_role, user["id"]))
-                    conn.commit()
-                    updated = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
-                    self.send_json(200, {"user": serialize_user(updated)})
-                    return
-
                 if path == "/api/characters":
+                    if user["role"] != "player":
+                        self.send_json(403, {"error": "Only Player accounts can create character sheets."})
+                        return
                     st = body.get("state")
                     if not isinstance(st, dict):
                         self.send_json(400, {"error": "Character state object is required"})
                         return
-                    game_id = body.get("gameId") or None
-                    if game_id:
-                        g_ok = conn.execute("SELECT id FROM games WHERE id = ?", (game_id,)).fetchone()
-                        if not g_ok:
-                            self.send_json(404, {"error": "Game not found"})
-                            return
                     cid = "chr_" + secrets.token_hex(8)
                     now = utc_now()
                     cname = str(body.get("name") or st.get("name") or "New Agent").strip() or "New Agent"
@@ -954,31 +936,21 @@ class AppHandler(BaseHTTPRequestHandler):
                         """
                         INSERT INTO characters
                         (id, owner_id, game_id, name, anomaly_id, reality_id, competency_id, standing, state_json, version, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                        VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                         """,
                         (
                             cid,
                             user["id"],
-                            game_id,
                             cname[:64],
-                            str(st.get("anomalyId") or "whisper"),
-                            str(st.get("realityId") or "caretaker"),
-                            str(st.get("competencyId") or "pr"),
+                            str(st.get("anomalyId") or ""),
+                            str(st.get("realityId") or ""),
+                            str(st.get("competencyId") or ""),
                             str(st.get("standing") or "Trainee")[:48],
                             json.dumps(st),
                             now,
                             now,
                         ),
                     )
-                    if game_id:
-                        conn.execute(
-                            """
-                            INSERT INTO character_logs
-                            (game_id, character_id, actor_user_id, actor_name, actor_role, character_name, category, summary, details_json, created_at)
-                            VALUES (?, ?, ?, ?, ?, ?, 'game', 'Created character in game', '[]', ?)
-                            """,
-                            (game_id, cid, user["id"], user["display_name"], user["role"], cname[:64], now),
-                        )
                     conn.commit()
                     row = conn.execute(
                         """
@@ -1035,35 +1007,20 @@ class AppHandler(BaseHTTPRequestHandler):
                         self.send_json(200, {"ok": True, "gameId": None})
                         return
 
-                    target_game = None
-                    if body.get("inviteCode"):
-                        if not is_owner:
-                            self.send_json(403, {"error": "Only the character owner can join via invite code."})
-                            return
-                        code = str(body["inviteCode"]).strip().upper()
-                        target_game = conn.execute("SELECT * FROM games WHERE invite_code = ?", (code,)).fetchone()
-                        if not target_game:
-                            self.send_json(404, {"error": "Invite code not found."})
-                            return
-                    elif body.get("gameId"):
-                        gid = str(body["gameId"]).strip()
-                        target_game = conn.execute("SELECT * FROM games WHERE id = ?", (gid,)).fetchone()
-                        if not target_game:
-                            self.send_json(404, {"error": "Game not found."})
-                            return
-                        if not is_owner and target_game["gm_user_id"] != user["id"]:
-                            self.send_json(403, {"error": "Only the game's GM or character owner can group this character."})
-                            return
-                    else:
-                        self.send_json(400, {"error": "Provide inviteCode, gameId, or leave: true."})
+                    if user["role"] != "player" or not is_owner:
+                        self.send_json(403, {"error": "Only the character's Player owner can join a game using a game code."})
+                        return
+
+                    code = str(body.get("inviteCode") or "").strip().upper()
+                    if not code:
+                        self.send_json(400, {"error": "Provide a valid game invite code."})
+                        return
+                    target_game = conn.execute("SELECT * FROM games WHERE invite_code = ?", (code,)).fetchone()
+                    if not target_game:
+                        self.send_json(404, {"error": "Game invite code not found."})
                         return
 
                     conn.execute("UPDATE characters SET game_id = ?, updated_at = ? WHERE id = ?", (target_game["id"], now, cid))
-                    action_desc = (
-                        f"Grouped into game '{target_game['name']}' by GM"
-                        if target_game["gm_user_id"] == user["id"] and not is_owner
-                        else f"Joined game '{target_game['name']}'"
-                    )
                     conn.execute(
                         """
                         INSERT INTO character_logs
@@ -1077,7 +1034,7 @@ class AppHandler(BaseHTTPRequestHandler):
                             user["display_name"],
                             user["role"],
                             char_row["name"] or "Unnamed Agent",
-                            action_desc,
+                            f"Joined game '{target_game['name']}'",
                             now,
                         ),
                     )
@@ -1089,15 +1046,33 @@ class AppHandler(BaseHTTPRequestHandler):
                             "game": {
                                 "id": target_game["id"],
                                 "name": target_game["name"],
-                                "inviteCode": target_game["invite_code"],
                             },
                         },
                     )
                     return
 
+                m_ginvite = re.fullmatch(r"/api/games/([A-Za-z0-9_-]+)/invite-code", path)
+                if m_ginvite:
+                    gid = m_ginvite.group(1)
+                    if user["role"] != "gm":
+                        self.send_json(403, {"error": "Only GM accounts can generate game codes."})
+                        return
+                    game_row = conn.execute("SELECT * FROM games WHERE id = ?", (gid,)).fetchone()
+                    if not game_row:
+                        self.send_json(404, {"error": "Game not found."})
+                        return
+                    if game_row["gm_user_id"] != user["id"]:
+                        self.send_json(403, {"error": "Access denied."})
+                        return
+                    new_code = generate_invite_code(conn)
+                    conn.execute("UPDATE games SET invite_code = ? WHERE id = ?", (new_code, gid))
+                    conn.commit()
+                    self.send_json(200, {"inviteCode": new_code})
+                    return
+
                 if path == "/api/games":
                     if user["role"] != "gm":
-                        self.send_json(403, {"error": "GM role required to create games. Switch to GM role in Games tab."})
+                        self.send_json(403, {"error": "GM account required to create games."})
                         return
                     gname = str(body.get("name", "")).strip()
                     gdesc = str(body.get("description", "")).strip()
@@ -1108,7 +1083,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     code = generate_invite_code(conn)
                     now = utc_now()
                     conn.execute(
-                        "INSERT INTO games (id, name, description, invite_code, gm_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO games (id, name, description, invite_code, gm_user_id, dashboard_json, created_at) VALUES (?, ?, ?, ?, ?, '{}', ?)",
                         (gid, gname[:80], gdesc[:280], code, user["id"], now),
                     )
                     conn.commit()
@@ -1190,9 +1165,9 @@ class AppHandler(BaseHTTPRequestHandler):
                         """,
                         (
                             char_name[:64],
-                            str(new_state.get("anomalyId") or "whisper"),
-                            str(new_state.get("realityId") or "caretaker"),
-                            str(new_state.get("competencyId") or "pr"),
+                            str(new_state.get("anomalyId") or ""),
+                            str(new_state.get("realityId") or ""),
+                            str(new_state.get("competencyId") or ""),
                             str(new_state.get("standing") or "Trainee")[:48],
                             json.dumps(new_state),
                             now,
@@ -1233,6 +1208,28 @@ class AppHandler(BaseHTTPRequestHandler):
                     out = serialize_character_summary(updated)
                     out["state"] = new_state
                     self.send_json(200, {"character": out, "logged": bool(details)})
+                    return
+
+                m_gdash = re.fullmatch(r"/api/games/([A-Za-z0-9_-]+)/dashboard", path)
+                if m_gdash:
+                    gid = m_gdash.group(1)
+                    if user["role"] != "gm":
+                        self.send_json(403, {"error": "Only GM accounts can update the GM dashboard."})
+                        return
+                    game_row = conn.execute("SELECT * FROM games WHERE id = ?", (gid,)).fetchone()
+                    if not game_row:
+                        self.send_json(404, {"error": "Game not found"})
+                        return
+                    if game_row["gm_user_id"] != user["id"]:
+                        self.send_json(403, {"error": "Access denied"})
+                        return
+                    dash = body.get("dashboard")
+                    if not isinstance(dash, dict):
+                        self.send_json(400, {"error": "dashboard object is required"})
+                        return
+                    conn.execute("UPDATE games SET dashboard_json = ? WHERE id = ?", (json.dumps(dash), gid))
+                    conn.commit()
+                    self.send_json(200, {"ok": True, "dashboard": dash})
                     return
 
                 self.send_json(404, {"error": "API endpoint not found"})

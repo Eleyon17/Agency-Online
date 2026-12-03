@@ -45,16 +45,19 @@
     });
 
     return {
+      // Creation lock (true once A.R.C. & QAs are confirmed for a new character)
+      arcLocked: false,
+
       // Identity
       name: "",
       pronouns: "",
       title: "",
       standing: "Trainee",
 
-      // A.R.C. Selections
-      anomalyId: "whisper",
-      realityId: "caretaker",
-      competencyId: "pr",
+      // A.R.C. Selections (explicitly chosen by player during creation)
+      anomalyId: "",
+      realityId: "",
+      competencyId: "",
 
       // Specialty table picks (Gun form, Dependent, Vocation, House Special, etc.)
       anomalyDetail: "",
@@ -157,6 +160,9 @@
   let pollInterval = null;
   let deferredInstallPrompt = null;
   let authMode = "login";
+  let gmDashboardState = null;
+  let gmDashboardSaveTimer = null;
+  let renderedDashboardGameId = null;
 
   function deepMerge(base, incoming) {
     if (Array.isArray(base)) return Array.isArray(incoming) ? incoming : base;
@@ -765,22 +771,32 @@
   }
 
   function promptRealityFracture(r, isStarFourthBox) {
+    const otherRealities = Object.values(DATA.REALITIES)
+      .filter((item) => !r || item.id !== r.id)
+      .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} — ${escapeHtml(item.tagline)}</option>`)
+      .join("");
     showCharacterPrompt({
       badge: "REALITY TRACK THRESHOLD",
       title: `${r ? r.trackName : "Reality Track"} Lost — Choose a New Reality`,
       bodyHtml: `<p>${
         isStarFourthBox
-          ? `All 4 boxes on <strong>Fallen</strong> are marked! You must choose a new Reality.`
-          : `You triggered the <strong>(X)</strong> threshold while all 4 boxes on <strong>${escapeHtml(r ? r.trackName : "your Reality track")}</strong> were marked. You must choose a new Reality.`
-      }</p>`,
+          ? `All 4 boxes on <strong>Fallen</strong> are marked! Choose your new Reality below.`
+          : `You triggered the <strong>(X)</strong> threshold while all 4 boxes on <strong>${escapeHtml(r ? r.trackName : "your Reality track")}</strong> were marked. Choose your new Reality below.`
+      }</p>
+      <label class="pw-prompt-field">
+        <span>Replacement Reality</span>
+        <select id="fractureRealitySelect" class="ability-input">${otherRealities}</select>
+      </label>`,
       buttons: [
         {
-          label: "Choose New Reality in A.R.C. Builder",
+          label: "Confirm New Reality",
           cls: "btn--primary",
           onClick: () => {
-            switchTab("builder");
-            const el = document.getElementById("realityPickerGrid");
-            if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+            const sel = document.getElementById("fractureRealitySelect");
+            if (sel && sel.value) {
+              selectReality(sel.value);
+              renderAll();
+            }
           }
         },
         { label: "Later", cls: "btn--ghost" }
@@ -862,6 +878,31 @@
     }
   }
 
+  function isArcCreationComplete() {
+    const hasClosest = state.closestRelIndex === 0 || state.closestRelIndex === 1 || state.closestRelIndex === 2;
+    return Boolean(
+      state.anomalyId &&
+        DATA.ANOMALIES[state.anomalyId] &&
+        state.realityId &&
+        DATA.REALITIES[state.realityId] &&
+        state.competencyId &&
+        DATA.COMPETENCIES[state.competencyId] &&
+        hasClosest &&
+        getAssessmentAnsweredCount() === 3
+    );
+  }
+
+  function getArcMissingSteps() {
+    const missing = [];
+    if (!state.anomalyId || !DATA.ANOMALIES[state.anomalyId]) missing.push("Anomaly");
+    if (!state.realityId || !DATA.REALITIES[state.realityId]) missing.push("Reality");
+    if (!state.competencyId || !DATA.COMPETENCIES[state.competencyId]) missing.push("Competency");
+    const hasClosest = state.closestRelIndex === 0 || state.closestRelIndex === 1 || state.closestRelIndex === 2;
+    if (!hasClosest) missing.push("Closest Relationship (6)");
+    if (getAssessmentAnsweredCount() < 3) missing.push("1·2·3 Self-Assessment (9/9 QA)");
+    return missing;
+  }
+
   function switchTab(tabId, subSectionKey = null) {
     closeNavDrawer();
     if (document.body.classList.contains("is-print-preview")) {
@@ -872,7 +913,27 @@
       subSectionKey = tabId;
       tabId = "sheet";
     }
-    if (!VIEW_LABELS[tabId]) tabId = "builder";
+
+    if (currentUser && currentUser.role === "gm" && tabId === "characters") {
+      tabId = "games";
+    }
+
+    if (tabId === "builder" && (state.arcLocked || (currentUser && currentUser.role === "gm" && !inspectedCharacterId))) {
+      tabId = currentUser && currentUser.role === "gm" && !inspectedCharacterId ? "games" : "sheet";
+    }
+
+    if ((tabId === "sheet" || tabId === "playwall" || tabId === "notes") && !inspectedCharacterId) {
+      if (currentUser && currentUser.role === "gm") {
+        tabId = "games";
+      } else if (activeCharacterId && !state.arcLocked) {
+        tabId = "builder";
+        showToast("Select your Anomaly, Reality, Competency, Closest Anchor, and 1·2·3 QAs first.");
+      }
+    }
+
+    if (!VIEW_LABELS[tabId]) {
+      tabId = currentUser && currentUser.role === "gm" && !inspectedCharacterId ? "games" : (state.arcLocked ? "sheet" : "builder");
+    }
 
     activeTab = tabId;
     document.querySelectorAll(".drawer-nav-btn[data-tab]").forEach((btn) => {
@@ -922,8 +983,25 @@
       btn.addEventListener("click", () => switchTab("sheet", btn.dataset.sheetJump));
     });
 
-    document.getElementById("topArcSummary").addEventListener("click", () => switchTab("builder"));
-    document.getElementById("btnGoToSheet").addEventListener("click", () => switchTab("sheet"));
+    document.getElementById("topArcSummary").addEventListener("click", () => {
+      if (state.arcLocked) switchTab("sheet");
+    });
+
+    const confirmArcCreation = async () => {
+      const missing = getArcMissingSteps();
+      if (missing.length) {
+        showToast(`Complete before proceeding: ${missing.join(", ")}`);
+        return;
+      }
+      state.arcLocked = true;
+      saveState();
+      await flushServerSave();
+      updateDrawerAccountUi();
+      renderAll();
+      switchTab("sheet");
+      showToast("Character A.R.C. confirmed & locked!");
+    };
+    document.getElementById("btnGoToSheet").addEventListener("click", confirmArcCreation);
 
     document.querySelectorAll("[data-jump]").forEach((el) => {
       el.addEventListener("click", () => switchTab(el.dataset.jump));
@@ -1015,25 +1093,13 @@
       }
     });
 
-    // Reset QA to Max
+    // Reset QA to Max (only remaining action on top of Player Sheet)
     document.getElementById("btnResetQA").addEventListener("click", () => {
       DATA.QUALITIES.forEach((q) => (state.qaSpent[q] = 0));
       saveState();
       renderQualityAssurances();
       renderAbilities();
       showToast("All Quality Assurances restored to MAX!");
-    });
-
-    // Quick A.R.C. selects on Page 1
-    populateQuickSelects();
-    document.getElementById("quickAnomaly").addEventListener("change", (e) => {
-      selectAnomaly(e.target.value);
-    });
-    document.getElementById("quickReality").addEventListener("change", (e) => {
-      selectReality(e.target.value);
-    });
-    document.getElementById("quickCompetency").addEventListener("change", (e) => {
-      selectCompetency(e.target.value);
     });
 
     // Identity inputs
@@ -1170,18 +1236,23 @@
       if (!confirm("Reset the entire character sheet back to a fresh Agent?")) return;
       state = createDefaultState();
       saveState();
+      updateDrawerAccountUi();
       renderAll();
+      switchTab("builder");
       showToast("Character sheet reset.");
     });
 
-    // Assessment modal
-    document.getElementById("btnOpenAssessmentModal").addEventListener("click", openAssessmentModal);
-    document.getElementById("btnBannerAssessment").addEventListener("click", openAssessmentModal);
-    document.getElementById("closeAssessmentModal").addEventListener("click", closeAssessmentModal);
-    document.getElementById("doneAssessmentModal").addEventListener("click", closeAssessmentModal);
-    document.getElementById("assessmentModal").addEventListener("click", (e) => {
-      if (e.target.id === "assessmentModal") closeAssessmentModal();
-    });
+    // Assessment modal (safe guards)
+    const closeAssessBtn = document.getElementById("closeAssessmentModal");
+    const doneAssessBtn = document.getElementById("doneAssessmentModal");
+    const assessModal = document.getElementById("assessmentModal");
+    if (closeAssessBtn) closeAssessBtn.addEventListener("click", closeAssessmentModal);
+    if (doneAssessBtn) doneAssessBtn.addEventListener("click", closeAssessmentModal);
+    if (assessModal) {
+      assessModal.addEventListener("click", (e) => {
+        if (e.target.id === "assessmentModal") closeAssessmentModal();
+      });
+    }
 
     // Playwalled Documents controls & Reader Modal
     const btnUnlock = document.getElementById("btnUnlockCode");
@@ -1243,17 +1314,7 @@
     if (btnProbBox) btnProbBox.addEventListener("click", () => markWlbSpecialBox("anomaly", false));
   }
 
-  function populateQuickSelects() {
-    const fill = (id, obj, labelFn) => {
-      const sel = document.getElementById(id);
-      sel.innerHTML = Object.values(obj)
-        .map((item) => `<option value="${item.id}">${escapeHtml(labelFn(item))}</option>`)
-        .join("");
-    };
-    fill("quickAnomaly", DATA.ANOMALIES, (x) => `A: ${x.name}`);
-    fill("quickReality", DATA.REALITIES, (x) => `R: ${x.name}`);
-    fill("quickCompetency", DATA.COMPETENCIES, (x) => `C: ${x.name}`);
-  }
+  /* Quick A.R.C. dropdowns were removed from the Player Sheet overview toolbar. */
 
   /* --------------------------------------------------------------------------
      A.R.C. SELECTION HANDLERS
@@ -1411,9 +1472,17 @@
       }
     }
 
-    document.getElementById("quickAnomaly").value = state.anomalyId;
-    document.getElementById("quickReality").value = state.realityId;
-    document.getElementById("quickCompetency").value = state.competencyId;
+    const missing = getArcMissingSteps();
+    const goBtn = document.getElementById("btnGoToSheet");
+    const hintEl = document.getElementById("builderGateHint");
+    if (goBtn) {
+      goBtn.disabled = missing.length > 0;
+    }
+    if (hintEl) {
+      hintEl.textContent = missing.length
+        ? `Still needed: ${missing.join(", ")}`
+        : "All A.R.C. choices complete! Confirm to lock this character onto their sheet.";
+    }
   }
 
   /* --------------------------------------------------------------------------
@@ -1535,7 +1604,7 @@
     const a = getAnomaly();
     const wrap = document.getElementById("anomalyPreview");
     if (!a) {
-      wrap.innerHTML = "";
+      wrap.innerHTML = `<div class="drawer-box drawer-box--a"><p class="muted">Select an Anomaly above to view its 3 core abilities, success effects, bonuses, and failure consequences.</p></div>`;
       return;
     }
     wrap.innerHTML = `
@@ -1555,6 +1624,11 @@
             <div class="preview-mini-card">
               <h4>${escapeHtml(ab.name)} <span class="mini-tag" style="background:var(--blue-soft);color:var(--blue);margin-left:4px">${escapeHtml(ab.quality)}</span></h4>
               <p>${escapeHtml(ab.trigger)}</p>
+              <div class="preview-outcomes">
+                <div class="preview-outcome-line--ok"><strong>✓ Success:</strong> ${escapeHtml(ab.success)}</div>
+                <div class="preview-outcome-line--bonus"><strong>★ ${escapeHtml(ab.bonusCondition)}:</strong> ${escapeHtml(ab.bonus)}</div>
+                <div class="preview-outcome-line--fail"><strong>✕ Failure:</strong> ${escapeHtml(ab.failure)}</div>
+              </div>
             </div>
           `
             )
@@ -1583,7 +1657,7 @@
     const r = getReality();
     const wrap = document.getElementById("realityPreview");
     if (!r) {
-      wrap.innerHTML = "";
+      wrap.innerHTML = `<div class="drawer-box drawer-box--r"><p class="muted">Select a Reality above to view its Reality Trigger, Burnout Release, and choose your Closest Relationship (6 Connection).</p></div>`;
       return;
     }
 
@@ -1745,7 +1819,7 @@
     const c = getCompetency();
     const wrap = document.getElementById("competencyPreview");
     if (!c) {
-      wrap.innerHTML = "";
+      wrap.innerHTML = `<div class="drawer-box drawer-box--c"><p class="muted">Select a Competency above to view its Prime Directive, Sanctioned Behaviors, Initial Requisition, and 1·2·3 Self-Assessment.</p></div>`;
       return;
     }
 
@@ -1799,7 +1873,7 @@
               <h3>Self-Assessment — Choose Your Quality Assurances (1, 2, 3)</h3>
               <p>Answer questions 1, 2, and 3 for <strong>${escapeHtml(c.fullName)}</strong> to increase your Maximum Quality Assurances by <strong>+3</strong> in each chosen Quality (9 total).</p>
             </div>
-            <button type="button" class="btn btn--primary btn--sm" id="btnBuilderToSheet">Open Player Sheet →</button>
+            <button type="button" class="btn btn--primary btn--sm" id="btnBuilderToSheet" ${isArcCreationComplete() ? "" : "disabled"}>Confirm Agent &amp; Open Sheet →</button>
           </div>
           ${buildAssessmentQuestionsHtml(c)}
         </div>
@@ -1824,7 +1898,12 @@
     });
 
     const jumpBtn = wrap.querySelector("#btnBuilderToSheet");
-    if (jumpBtn) jumpBtn.addEventListener("click", () => switchTab("sheet"));
+    if (jumpBtn) {
+      jumpBtn.addEventListener("click", () => {
+        const topConfirm = document.getElementById("btnGoToSheet");
+        if (topConfirm) topConfirm.click();
+      });
+    }
   }
 
   /* --------------------------------------------------------------------------
@@ -2005,10 +2084,10 @@
     const assess = computeAssessmentQA();
     const answered = getAssessmentAnsweredCount();
 
-    document.getElementById("qaTotalBadge").textContent =
-      `${answered * 3} / 9 Starting QA Assigned` +
-      (answered < 3 ? " — Click 'Edit 1·2·3 Self-Assessment'" : " ✓");
-    document.getElementById("qaIncompleteBanner").hidden = answered === 3;
+    const badgeEl = document.getElementById("qaTotalBadge");
+    if (badgeEl) {
+      badgeEl.textContent = `${answered * 3} / 9 Starting QA Assigned` + (answered === 3 ? " ✓" : "");
+    }
 
     // 9 alternating triangles (▼ ▲ ▼ ▲ ▼ ▲ ▼ ▲ ▼), each width 34, step 20 -> total width ~198
     const pipW = 34;
@@ -5250,21 +5329,36 @@
 
   function showAuthScreen(errorMsg = "") {
     stopPollingLoop();
+    if (gmDashboardSaveTimer) {
+      clearTimeout(gmDashboardSaveTimer);
+      gmDashboardSaveTimer = null;
+    }
     currentUser = null;
+    myCharacters = [];
+    myGames = [];
     activeCharacterId = null;
     activeCharacterMeta = null;
     inspectedCharacterId = null;
     inspectedMeta = null;
     gmEditEnabled = false;
+    activeGameId = null;
+    activeGamePayload = null;
+    renderedDashboardGameId = null;
+    gmDashboardState = null;
     closeNavDrawer();
     const authEl = document.getElementById("authScreen");
     const wsEl = document.getElementById("mainWorkspace");
     const fabEl = document.getElementById("btnHamburger");
     const gmBar = document.getElementById("gmInspectBar");
+    const gameWs = document.getElementById("activeGameWorkspace");
+    const dashSec = document.getElementById("gmDashboardSection");
     if (authEl) authEl.hidden = false;
     if (wsEl) wsEl.hidden = true;
     if (fabEl) fabEl.hidden = true;
     if (gmBar) gmBar.hidden = true;
+    if (gameWs) gameWs.hidden = true;
+    if (dashSec) dashSec.hidden = true;
+    document.body.classList.remove("is-readonly-inspect");
     const errEl = document.getElementById("authError");
     if (errEl) {
       errEl.textContent = errorMsg;
@@ -5284,13 +5378,23 @@
   }
 
   function updateDrawerAccountUi() {
+    const isGm = Boolean(currentUser && currentUser.role === "gm");
     const uName = document.getElementById("drawerUserName");
     const uRole = document.getElementById("drawerUserRoleBadge");
     if (uName && currentUser) uName.textContent = currentUser.displayName || currentUser.username;
     if (uRole && currentUser) {
-      uRole.textContent = currentUser.role === "gm" ? "GM" : "PLAYER";
-      uRole.classList.toggle("is-gm", currentUser.role === "gm");
+      uRole.textContent = isGm ? "GM" : "PLAYER";
+      uRole.classList.toggle("is-gm", isGm);
     }
+
+    const navCharsBtn = document.getElementById("navBtnCharacters");
+    const navGamesTitle = document.getElementById("navGamesTitle");
+    const navGamesSub = document.getElementById("navGamesSub");
+    const navGroupLbl = document.getElementById("navAccountGroupLabel");
+    if (navCharsBtn) navCharsBtn.hidden = isGm;
+    if (navGroupLbl) navGroupLbl.textContent = isGm ? "GM CONSOLE" : "GAMES & AGENTS";
+    if (navGamesTitle) navGamesTitle.textContent = isGm ? "GM Games & Dashboard" : "Join & My Games";
+    if (navGamesSub) navGamesSub.textContent = isGm ? "Host, Dashboards & Logs" : "Join Game by Code";
 
     const cBadge = document.getElementById("tabCharCount");
     const gBadge = document.getElementById("tabGameCount");
@@ -5299,9 +5403,10 @@
 
     const activeBox = document.getElementById("drawerActiveAgentBox");
     const charNav = document.getElementById("drawerCharacterNav");
-    const hasChar = Boolean(inspectedCharacterId || activeCharacterId);
+    const hasChar = Boolean(inspectedCharacterId || (!isGm && activeCharacterId));
     if (activeBox) activeBox.hidden = !hasChar;
-    if (charNav) charNav.hidden = !hasChar;
+    // Only expose sheet sub-navigation once A.R.C. Creation is locked in (or when GM is inspecting a player's sheet)
+    if (charNav) charNav.hidden = !hasChar || (!inspectedCharacterId && !state.arcLocked);
 
     const gTag = document.getElementById("drawerActiveGameBadge");
     const meta = inspectedMeta || activeCharacterMeta;
@@ -5316,13 +5421,11 @@
 
     const gmBar = document.getElementById("gmInspectBar");
     const gmLabel = document.getElementById("gmInspectAgentLabel");
-    const gmToggle = document.getElementById("toggleGmEditMode");
     if (gmBar) gmBar.hidden = !inspectedCharacterId;
     if (gmLabel && inspectedMeta) {
       gmLabel.textContent = `${inspectedMeta.name || "Unnamed Agent"} (${inspectedMeta.ownerName || "Player"})`;
     }
-    if (gmToggle) gmToggle.checked = gmEditEnabled;
-    document.body.classList.toggle("is-readonly-inspect", Boolean(inspectedCharacterId && !gmEditEnabled));
+    document.body.classList.remove("is-readonly-inspect");
   }
 
   async function loadCharacterIntoEditor(charId, { isGmInspect = false, gameRoster = null } = {}) {
@@ -5330,6 +5433,16 @@
     const res = await apiFetch(`/api/characters/${encodeURIComponent(charId)}`);
     const ch = res.character;
     const loaded = deepMerge(createDefaultState(), ch.state || {});
+    if (ch.state && ch.state.arcLocked === undefined) {
+      const qaLegacyDone =
+        Array.isArray(loaded.assessmentChoices) &&
+        loaded.assessmentChoices.every((x) => x === 0 || x === 1 || x === 2);
+      const relLegacyDone =
+        loaded.closestRelIndex === 0 || loaded.closestRelIndex === 1 || loaded.closestRelIndex === 2;
+      if (loaded.anomalyId && loaded.realityId && loaded.competencyId && qaLegacyDone && relLegacyDone) {
+        loaded.arcLocked = true;
+      }
+    }
     state = loaded;
     lastSyncedSnapshot = JSON.parse(JSON.stringify(loaded));
     dirtyPendingSync = false;
@@ -5337,7 +5450,7 @@
     if (isGmInspect) {
       inspectedCharacterId = ch.id;
       inspectedMeta = ch;
-      gmEditEnabled = false;
+      gmEditEnabled = true;
       populateGmInspectSwitcher(gameRoster || (activeGamePayload && activeGamePayload.roster) || [ch], ch.id);
     } else {
       inspectedCharacterId = null;
@@ -5379,13 +5492,19 @@
     });
     await refreshCharactersList();
     await loadCharacterIntoEditor(res.character.id);
-    switchTab(targetTab);
+    const resolvedTab = targetTab === "sheet" && !state.arcLocked ? "builder" : targetTab;
+    switchTab(resolvedTab);
     showToast("Created new character sheet.");
     return res.character;
   }
 
   async function refreshCharactersList() {
     if (!currentUser) return;
+    if (currentUser.role === "gm") {
+      myCharacters = [];
+      updateDrawerAccountUi();
+      return;
+    }
     try {
       const res = await apiFetch("/api/characters");
       myCharacters = res.characters || [];
@@ -5413,10 +5532,11 @@
     grid.innerHTML = myCharacters
       .map((c) => {
         const isCurrent = !inspectedCharacterId && activeCharacterId === c.id;
-        const aName = (DATA.ANOMALIES[c.anomalyId] && DATA.ANOMALIES[c.anomalyId].name) || c.anomalyId;
-        const rName = (DATA.REALITIES[c.realityId] && DATA.REALITIES[c.realityId].name) || c.realityId;
+        const aName = (DATA.ANOMALIES[c.anomalyId] && DATA.ANOMALIES[c.anomalyId].name) || (c.anomalyId ? c.anomalyId : "Unselected");
+        const rName = (DATA.REALITIES[c.realityId] && DATA.REALITIES[c.realityId].name) || (c.realityId ? c.realityId : "Unselected");
         const compObj = DATA.COMPETENCIES[c.competencyId];
-        const cName = compObj ? compObj.name : c.competencyId;
+        const cName = compObj ? compObj.name : (c.competencyId ? c.competencyId : "Unselected");
+        const isReady = Boolean(c.anomalyId && c.realityId && c.competencyId && c.qaMaxTotal >= 9);
         return `
           <article class="char-card ${isCurrent ? "is-current" : ""}">
             <div class="char-card-top">
@@ -5440,7 +5560,9 @@
               <span>· WLB: ${c.wlbMarkedTotal || 0}</span>
             </div>
             <div class="char-card-actions">
-              <button type="button" class="btn btn--primary btn--sm" data-open-char="${escapeHtml(c.id)}">Open Sheet</button>
+              <button type="button" class="btn btn--primary btn--sm" data-open-char="${escapeHtml(c.id)}">${
+          isReady ? "Open Sheet" : "Finish A.R.C. Setup"
+        }</button>
               <button type="button" class="btn btn--ghost btn--sm" data-dup-char="${escapeHtml(c.id)}">Duplicate</button>
               <button type="button" class="btn btn--danger-ghost btn--sm" data-del-char="${escapeHtml(c.id)}">Delete</button>
             </div>
@@ -5452,7 +5574,7 @@
     grid.querySelectorAll("[data-open-char]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         await loadCharacterIntoEditor(btn.dataset.openChar);
-        switchTab("sheet");
+        switchTab(state.arcLocked ? "sheet" : "builder");
       });
     });
 
@@ -5525,21 +5647,29 @@
   }
 
   function renderGamesControls() {
-    const isGmUser = currentUser && currentUser.role === "gm";
-    const becomeBtn = document.getElementById("btnBecomeGm");
+    const isGmUser = Boolean(currentUser && currentUser.role === "gm");
+    const joinCard = document.getElementById("playerJoinGameCard");
     const createCard = document.getElementById("gmCreateGameCard");
-    if (becomeBtn) becomeBtn.hidden = isGmUser;
+    const pageTitle = document.getElementById("gamesPageTitle");
+    const pageSub = document.getElementById("gamesPageSub");
+    if (joinCard) joinCard.hidden = isGmUser;
     if (createCard) createCard.hidden = !isGmUser;
+    if (pageTitle) pageTitle.textContent = isGmUser ? "GM Games & Dashboard" : "Join & My Games";
+    if (pageSub) {
+      pageSub.textContent = isGmUser
+        ? "Create games, run your GM Case Dashboard, and inspect player sheets & audit logs."
+        : "Choose a character and enter a GM's Game Code to join a campaign.";
+    }
 
-    populateJoinCharSelect();
+    if (!isGmUser) populateJoinCharSelect();
 
     const bar = document.getElementById("gamesListPills");
     if (!bar) return;
     if (!myGames.length) {
       bar.innerHTML = `<div class="muted" style="font-size:13px">${
         isGmUser
-          ? "No Games created yet. Create a Game above to group characters and track live changes."
-          : "None of your characters are in a Game yet. Enter a GM's Invite Code above to join."
+          ? "No Games created yet. Create a Game above to generate an invite code and open your GM Dashboard."
+          : "None of your characters are in a Game yet. Select a character and enter a GM's Game Code above to join."
       }</div>`;
       return;
     }
@@ -5558,8 +5688,10 @@
       .join("");
 
     bar.querySelectorAll("[data-select-game]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
+        await flushGmDashboardSave();
         activeGameId = btn.dataset.selectGame;
+        renderedDashboardGameId = null;
         renderGamesControls();
         loadGameDetail(activeGameId);
       });
@@ -5571,7 +5703,8 @@
     try {
       const payload = await apiFetch(`/api/games/${encodeURIComponent(gameId)}`);
       activeGamePayload = payload;
-      renderActiveGameWorkspace();
+      const preserveDashboard = silent && renderedDashboardGameId === gameId;
+      renderActiveGameWorkspace({ preserveDashboard });
     } catch (e) {
       if (!silent) showToast(e.message || "Could not load game.");
     }
@@ -5587,39 +5720,130 @@
     }
   }
 
-  function renderActiveGameWorkspace() {
+  function normalizeGmDashboard(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const num = (v, fallback = 0) => {
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) && n >= 0 ? n : fallback;
+    };
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    return {
+      chaosPool: num(src.chaosPool, 0),
+      caseTitle: typeof src.caseTitle === "string" ? src.caseTitle : "",
+      missionPhase: typeof src.missionPhase === "string" ? src.missionPhase : "Morning Briefing",
+      anomalyAlias: typeof src.anomalyAlias === "string" ? src.anomalyAlias : "",
+      anomalyDomain: typeof src.anomalyDomain === "string" ? src.anomalyDomain : "",
+      anomalyTell: typeof src.anomalyTell === "string" ? src.anomalyTell : "",
+      anomalyBehavior: typeof src.anomalyBehavior === "string" ? src.anomalyBehavior : "",
+      focuses: arr(src.focuses).map((f) => ({
+        title: (f && f.title) || "",
+        status: (f && f.status) || "Active",
+        detail: (f && f.detail) || ""
+      })),
+      looseEnds: arr(src.looseEnds).map((l) => ({
+        title: (l && l.title) || "",
+        detail: (l && l.detail) || "",
+        resolved: Boolean(l && l.resolved)
+      })),
+      primaryObjective: typeof src.primaryObjective === "string" ? src.primaryObjective : "",
+      optionalObjectives: arr(src.optionalObjectives).map((o) => ({
+        text: (o && o.text) || "",
+        reward: (o && o.reward) || "",
+        done: Boolean(o && o.done)
+      })),
+      locationsNpcs: arr(src.locationsNpcs).map((x) => ({
+        name: (x && x.name) || "",
+        role: (x && x.role) || "",
+        notes: (x && x.notes) || ""
+      })),
+      prepNotes: typeof src.prepNotes === "string" ? src.prepNotes : ""
+    };
+  }
+
+  function setDashboardSyncText(text) {
+    const el = document.getElementById("gmDashboardSyncBadge");
+    if (el) el.textContent = text;
+  }
+
+  async function flushGmDashboardSave() {
+    if (gmDashboardSaveTimer) {
+      clearTimeout(gmDashboardSaveTimer);
+      gmDashboardSaveTimer = null;
+    }
+    if (!gmDashboardState || !renderedDashboardGameId || !activeGamePayload || !activeGamePayload.game.isGm) return;
+    const gid = renderedDashboardGameId;
+    try {
+      setDashboardSyncText("Saving...");
+      await apiFetch(`/api/games/${encodeURIComponent(gid)}/dashboard`, {
+        method: "PUT",
+        body: JSON.stringify({ dashboard: gmDashboardState })
+      });
+      if (activeGamePayload && activeGamePayload.game && activeGamePayload.game.id === gid) {
+        activeGamePayload.dashboard = JSON.parse(JSON.stringify(gmDashboardState));
+      }
+      setDashboardSyncText("Saved");
+    } catch (e) {
+      setDashboardSyncText("Save error");
+    }
+  }
+
+  function scheduleGmDashboardSave(immediate = false) {
+    if (gmDashboardSaveTimer) clearTimeout(gmDashboardSaveTimer);
+    setDashboardSyncText("Saving...");
+    if (immediate) {
+      flushGmDashboardSave();
+    } else {
+      gmDashboardSaveTimer = setTimeout(() => {
+        gmDashboardSaveTimer = null;
+        flushGmDashboardSave();
+      }, 450);
+    }
+  }
+
+  function renderActiveGameWorkspace({ preserveDashboard = false } = {}) {
     const ws = document.getElementById("activeGameWorkspace");
     if (!ws || !activeGamePayload) return;
-    const { game, roster, logs } = activeGamePayload;
+    const { game, roster, dashboard } = activeGamePayload;
     ws.hidden = false;
 
     document.getElementById("gmGameTitle").textContent = game.name;
     document.getElementById("gmGameMeta").textContent = `${game.isGm ? "You are GM" : `GM: ${game.gmName}`}${
       game.description ? ` — ${game.description}` : ""
     }`;
-    document.getElementById("gmInviteCodeBadge").textContent = game.inviteCode;
 
-    const btnGroup = document.getElementById("btnOpenGroupModal");
+    const inviteWrap = document.getElementById("gmInviteCodeWrap");
+    const inviteBadge = document.getElementById("gmInviteCodeBadge");
+    const btnCopy = document.getElementById("btnCopyInvite");
+    const btnRegen = document.getElementById("btnRegenerateInvite");
     const btnDel = document.getElementById("btnDeleteGame");
     const logCard = document.getElementById("gmLogCard");
-    if (btnGroup) btnGroup.hidden = !game.isGm;
+    const dashSection = document.getElementById("gmDashboardSection");
+    if (inviteWrap) inviteWrap.hidden = !game.isGm;
+    if (inviteBadge && game.inviteCode) inviteBadge.textContent = game.inviteCode;
+    if (btnCopy) btnCopy.hidden = !game.isGm;
+    if (btnRegen) btnRegen.hidden = !game.isGm;
     if (btnDel) btnDel.hidden = !game.isGm;
     if (logCard) logCard.hidden = !game.isGm;
+    if (dashSection) dashSection.hidden = !game.isGm;
 
     const rosterEl = document.getElementById("gmRosterList");
     if (rosterEl) {
       if (!roster.length) {
-        rosterEl.innerHTML = `<div class="muted" style="font-size:13px">No characters grouped in this game yet. ${
-          game.isGm ? "Click <strong>+ Group Characters</strong> or share invite code <strong>" + escapeHtml(game.inviteCode) + "</strong>." : ""
+        rosterEl.innerHTML = `<div class="muted" style="font-size:13px">No agents have joined this game yet. ${
+          game.isGm
+            ? "Share game code <strong>" + escapeHtml(game.inviteCode || "") + "</strong> so players can bring a character here."
+            : ""
         }</div>`;
       } else {
         rosterEl.innerHTML = roster
           .map((c) => {
-            const aName = (DATA.ANOMALIES[c.anomalyId] && DATA.ANOMALIES[c.anomalyId].name) || c.anomalyId;
-            const rName = (DATA.REALITIES[c.realityId] && DATA.REALITIES[c.realityId].name) || c.realityId;
+            const aName = (DATA.ANOMALIES[c.anomalyId] && DATA.ANOMALIES[c.anomalyId].name) || (c.anomalyId ? c.anomalyId : "Unselected");
+            const rName = (DATA.REALITIES[c.realityId] && DATA.REALITIES[c.realityId].name) || (c.realityId ? c.realityId : "Unselected");
             const cObj = DATA.COMPETENCIES[c.competencyId];
-            const cName = cObj ? cObj.name : c.competencyId;
-            const canView = game.isGm || c.ownerId === (currentUser && currentUser.id);
+            const cName = cObj ? cObj.name : (c.competencyId ? c.competencyId : "Unselected");
+            const isOwn = c.ownerId === (currentUser && currentUser.id);
+            const canOpen = game.isGm || isOwn;
+            const openLabel = game.isGm ? "✎ Open & Edit Sheet" : "Open My Sheet";
             return `
               <div class="gm-roster-card">
                 <div class="gm-roster-top">
@@ -5629,14 +5853,14 @@
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap">
                     ${
-                      canView
+                      canOpen
                         ? `<button type="button" class="btn btn--primary btn--sm" data-gm-view-char="${escapeHtml(
                             c.id
-                          )}">👁 View Sheet</button>`
+                          )}">${openLabel}</button>`
                         : ""
                     }
                     ${
-                      game.isGm || c.ownerId === (currentUser && currentUser.id)
+                      game.isGm || isOwn
                         ? `<button type="button" class="btn btn--ghost btn--sm" data-gm-ungroup="${escapeHtml(
                             c.id
                           )}" title="Remove from game">×</button>`
@@ -5663,7 +5887,16 @@
           .join("");
 
         rosterEl.querySelectorAll("[data-gm-view-char]").forEach((btn) => {
-          btn.addEventListener("click", () => enterGmInspect(btn.dataset.gmViewChar, roster));
+          btn.addEventListener("click", () => {
+            const cid = btn.dataset.gmViewChar;
+            if (game.isGm) {
+              enterGmInspect(cid, roster);
+            } else {
+              loadCharacterIntoEditor(cid, { isGmInspect: false }).then(() => {
+                switchTab(state.arcLocked ? "sheet" : "builder");
+              });
+            }
+          });
         });
         rosterEl.querySelectorAll("[data-gm-ungroup]").forEach((btn) => {
           btn.addEventListener("click", async () => {
@@ -5689,7 +5922,285 @@
         charFilter.value = roster.some((c) => c.id === prev) ? prev : "all";
       }
       renderGmLogsList();
+
+      if (!preserveDashboard || renderedDashboardGameId !== game.id) {
+        gmDashboardState = normalizeGmDashboard(dashboard);
+        renderedDashboardGameId = game.id;
+        renderGmDashboard();
+        setDashboardSyncText("Synced");
+      }
+    } else {
+      renderedDashboardGameId = null;
+      gmDashboardState = null;
     }
+  }
+
+  function renderGmDashboard() {
+    const container = document.getElementById("gmDashboardContainer");
+    if (!container || !gmDashboardState) return;
+    const d = gmDashboardState;
+    const phases = ["Morning Briefing", "Investigation", "Containment", "Aftermath", "Off-Clock"];
+
+    container.innerHTML = `
+      <div class="gm-dash-grid">
+        <!-- CHAOS POOL & BRIEFING -->
+        <section class="gm-dash-card">
+          <div class="gm-dash-card-head">
+            <h4>Chaos Pool &amp; Anomaly Profile</h4>
+            <span class="mini-tag" style="background:var(--red);color:#fff;border-color:var(--red)">CHAOS: ${d.chaosPool}</span>
+          </div>
+          <div class="gm-chaos-bar">
+            <div>
+              <span class="gm-dash-lbl">Active Chaos Pool</span>
+              <div class="gm-chaos-controls">
+                <button type="button" class="btn btn--sm btn--ghost" id="btnChaosDec">−1</button>
+                <input type="number" min="0" max="999" id="dashChaosInput" class="gm-chaos-num" value="${d.chaosPool}" />
+                <button type="button" class="btn btn--sm btn--outline-red" id="btnChaosInc">+1</button>
+                <button type="button" class="btn btn--sm btn--outline-red" id="btnChaosPlus3">+3</button>
+                <button type="button" class="btn btn--sm btn--ghost" id="btnChaosReset">Reset 0</button>
+              </div>
+            </div>
+          </div>
+          <div class="gm-dash-fields-2">
+            <label class="gm-dash-field">
+              <span>Case / Mission Title</span>
+              <input type="text" data-dash-field="caseTitle" value="${escapeHtml(d.caseTitle)}" placeholder="e.g. Case #408: The Quiet Escalator" />
+            </label>
+            <label class="gm-dash-field">
+              <span>Mission Phase</span>
+              <select data-dash-field="missionPhase">
+                ${phases.map((p) => `<option value="${escapeHtml(p)}" ${d.missionPhase === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+              </select>
+            </label>
+            <label class="gm-dash-field">
+              <span>Anomaly Alias</span>
+              <input type="text" data-dash-field="anomalyAlias" value="${escapeHtml(d.anomalyAlias)}" placeholder="Cover name / Designation" />
+            </label>
+            <label class="gm-dash-field">
+              <span>Domain / Vector</span>
+              <input type="text" data-dash-field="anomalyDomain" value="${escapeHtml(d.anomalyDomain)}" placeholder="Location, medium, or spread" />
+            </label>
+          </div>
+          <label class="gm-dash-field" style="margin-top:8px">
+            <span>Signature Tell / Phenomenon</span>
+            <input type="text" data-dash-field="anomalyTell" value="${escapeHtml(d.anomalyTell)}" placeholder="Observable cue when Anomaly is nearby..." />
+          </label>
+          <label class="gm-dash-field" style="margin-top:8px">
+            <span>Anomaly Behavior &amp; Chaos Spends</span>
+            <textarea rows="3" data-dash-field="anomalyBehavior" placeholder="How the Anomaly reacts, escalates, and spends Chaos...">${escapeHtml(d.anomalyBehavior)}</textarea>
+          </label>
+        </section>
+
+        <!-- OBJECTIVES -->
+        <section class="gm-dash-card">
+          <div class="gm-dash-card-head">
+            <h4>Primary &amp; Optional Objectives</h4>
+            <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddOptObj">+ Optional Objective</button>
+          </div>
+          <label class="gm-dash-field">
+            <span>Primary Mission Objective</span>
+            <textarea rows="3" data-dash-field="primaryObjective" placeholder="Core stabilization goal assigned by the Agency...">${escapeHtml(d.primaryObjective)}</textarea>
+          </label>
+          <div class="gm-dash-subhead">Optional Objectives</div>
+          <div class="gm-dash-list">
+            ${
+              d.optionalObjectives.length
+                ? d.optionalObjectives
+                    .map(
+                      (o, idx) => `
+                  <div class="gm-dash-item ${o.done ? "is-resolved" : ""}">
+                    <div class="gm-dash-item-top">
+                      <label class="gm-dash-check">
+                        <input type="checkbox" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="done" ${o.done ? "checked" : ""} />
+                        <span>Completed</span>
+                      </label>
+                      <button type="button" class="card-remove-btn" data-dash-remove="optionalObjectives" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <input type="text" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="text" value="${escapeHtml(o.text)}" placeholder="Optional objective..." />
+                    <input type="text" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="reward" value="${escapeHtml(o.reward)}" placeholder="Commendations / bonus / consequence..." />
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12px">No optional objectives added yet.</p>`
+            }
+          </div>
+        </section>
+
+        <!-- FOCUSES -->
+        <section class="gm-dash-card">
+          <div class="gm-dash-card-head">
+            <h4>Focuses &amp; Investigation Threads</h4>
+            <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddFocus">+ Add Focus</button>
+          </div>
+          <div class="gm-dash-list">
+            ${
+              d.focuses.length
+                ? d.focuses
+                    .map(
+                      (f, idx) => `
+                  <div class="gm-dash-item ${f.status === "Contained" ? "is-resolved" : ""}">
+                    <div class="gm-dash-item-top">
+                      <input type="text" style="flex:1;font-weight:700" data-dash-arr="focuses" data-idx="${idx}" data-key="title" value="${escapeHtml(f.title)}" placeholder="Focus subject, vessel, or anomaly anchor..." />
+                      <select data-dash-arr="focuses" data-idx="${idx}" data-key="status" style="width:auto">
+                        ${["Active", "Escalating", "Contained"]
+                          .map((st) => `<option value="${st}" ${f.status === st ? "selected" : ""}>${st}</option>`)
+                          .join("")}
+                      </select>
+                      <button type="button" class="card-remove-btn" data-dash-remove="focuses" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <textarea rows="2" data-dash-arr="focuses" data-idx="${idx}" data-key="detail" placeholder="Clues, triggers, or current status...">${escapeHtml(f.detail)}</textarea>
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12px">No Focuses added yet. Track Anomaly hosts, relics, or active anomalies here.</p>`
+            }
+          </div>
+        </section>
+
+        <!-- LOOSE ENDS -->
+        <section class="gm-dash-card">
+          <div class="gm-dash-card-head">
+            <h4>Loose Ends &amp; Fallout</h4>
+            <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddLooseEnd">+ Add Loose End</button>
+          </div>
+          <div class="gm-dash-list">
+            ${
+              d.looseEnds.length
+                ? d.looseEnds
+                    .map(
+                      (l, idx) => `
+                  <div class="gm-dash-item ${l.resolved ? "is-resolved" : ""}">
+                    <div class="gm-dash-item-top">
+                      <label class="gm-dash-check">
+                        <input type="checkbox" data-dash-arr="looseEnds" data-idx="${idx}" data-key="resolved" ${l.resolved ? "checked" : ""} />
+                        <span>Resolved</span>
+                      </label>
+                      <input type="text" style="flex:1;font-weight:700" data-dash-arr="looseEnds" data-idx="${idx}" data-key="title" value="${escapeHtml(l.title)}" placeholder="Witness, leak, or unanswered Anomaly trace..." />
+                      <button type="button" class="card-remove-btn" data-dash-remove="looseEnds" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <textarea rows="2" data-dash-arr="looseEnds" data-idx="${idx}" data-key="detail" placeholder="Mundane cover story, Agency cleanup needed, or ripple effect...">${escapeHtml(l.detail)}</textarea>
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12px">No Loose Ends recorded yet.</p>`
+            }
+          </div>
+        </section>
+
+        <!-- LOCATIONS / NPCS & PREP -->
+        <section class="gm-dash-card gm-dash-card--wide">
+          <div class="gm-dash-card-head">
+            <h4>Locations, Key NPCs &amp; GM Prep Notes</h4>
+            <button type="button" class="btn btn--sm btn--ghost" id="btnDashAddLoc">+ Add Location / NPC</button>
+          </div>
+          <div class="gm-dash-loc-grid">
+            ${
+              d.locationsNpcs.length
+                ? d.locationsNpcs
+                    .map(
+                      (x, idx) => `
+                  <div class="gm-dash-item">
+                    <div class="gm-dash-item-top">
+                      <input type="text" style="flex:1;font-weight:700" data-dash-arr="locationsNpcs" data-idx="${idx}" data-key="name" value="${escapeHtml(x.name)}" placeholder="NPC or Location name..." />
+                      <input type="text" style="flex:0.8" data-dash-arr="locationsNpcs" data-idx="${idx}" data-key="role" value="${escapeHtml(x.role)}" placeholder="Role / Connection / Zone" />
+                      <button type="button" class="card-remove-btn" data-dash-remove="locationsNpcs" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <textarea rows="2" data-dash-arr="locationsNpcs" data-idx="${idx}" data-key="notes" placeholder="Motives, secrets, mundane cover, or scene cues...">${escapeHtml(x.notes)}</textarea>
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12px;grid-column:1/-1">No Locations or NPCs added yet.</p>`
+            }
+          </div>
+          <label class="gm-dash-field" style="margin-top:10px">
+            <span>Session Prep &amp; GM Scratchpad</span>
+            <textarea rows="4" data-dash-field="prepNotes" placeholder="Opening scene, twists, Reality Trigger reminders, end-of-mission notes...">${escapeHtml(d.prepNotes)}</textarea>
+          </label>
+        </section>
+      </div>
+    `;
+
+    // Bind Chaos Pool buttons
+    const setChaos = (nextVal) => {
+      gmDashboardState.chaosPool = Math.max(0, Math.min(999, nextVal));
+      renderGmDashboard();
+      scheduleGmDashboardSave(true);
+    };
+    const chaosInput = document.getElementById("dashChaosInput");
+    if (chaosInput) {
+      chaosInput.addEventListener("input", () => {
+        const val = parseInt(chaosInput.value, 10);
+        gmDashboardState.chaosPool = Number.isFinite(val) && val >= 0 ? Math.min(999, val) : 0;
+        scheduleGmDashboardSave(false);
+      });
+    }
+    const decBtn = document.getElementById("btnChaosDec");
+    const incBtn = document.getElementById("btnChaosInc");
+    const plus3Btn = document.getElementById("btnChaosPlus3");
+    const resetBtn = document.getElementById("btnChaosReset");
+    if (decBtn) decBtn.addEventListener("click", () => setChaos((gmDashboardState.chaosPool || 0) - 1));
+    if (incBtn) incBtn.addEventListener("click", () => setChaos((gmDashboardState.chaosPool || 0) + 1));
+    if (plus3Btn) plus3Btn.addEventListener("click", () => setChaos((gmDashboardState.chaosPool || 0) + 3));
+    if (resetBtn) resetBtn.addEventListener("click", () => setChaos(0));
+
+    // Bind Add item buttons
+    const bindAdd = (id, key, template) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener("click", () => {
+        gmDashboardState[key].push({ ...template });
+        renderGmDashboard();
+        scheduleGmDashboardSave(true);
+      });
+    };
+    bindAdd("btnDashAddOptObj", "optionalObjectives", { text: "", reward: "", done: false });
+    bindAdd("btnDashAddFocus", "focuses", { title: "", status: "Active", detail: "" });
+    bindAdd("btnDashAddLooseEnd", "looseEnds", { title: "", detail: "", resolved: false });
+    bindAdd("btnDashAddLoc", "locationsNpcs", { name: "", role: "", notes: "" });
+
+    // Bind scalar fields (mutate in place without wiping DOM focus)
+    container.querySelectorAll("[data-dash-field]").forEach((el) => {
+      const evt = el.tagName === "SELECT" ? "change" : "input";
+      el.addEventListener(evt, () => {
+        gmDashboardState[el.dataset.dashField] = el.value;
+        scheduleGmDashboardSave(evt === "change");
+      });
+    });
+
+    // Bind array fields
+    container.querySelectorAll("[data-dash-arr]").forEach((el) => {
+      const isCheck = el.type === "checkbox";
+      const evt = isCheck || el.tagName === "SELECT" ? "change" : "input";
+      el.addEventListener(evt, () => {
+        const list = gmDashboardState[el.dataset.dashArr];
+        const idx = parseInt(el.dataset.idx, 10);
+        if (!list || !list[idx]) return;
+        list[idx][el.dataset.key] = isCheck ? el.checked : el.value;
+        if (isCheck || el.tagName === "SELECT") {
+          renderGmDashboard();
+          scheduleGmDashboardSave(true);
+        } else {
+          scheduleGmDashboardSave(false);
+        }
+      });
+    });
+
+    // Bind remove buttons
+    container.querySelectorAll("[data-dash-remove]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const list = gmDashboardState[btn.dataset.dashRemove];
+        const idx = parseInt(btn.dataset.idx, 10);
+        if (list && idx >= 0 && idx < list.length) {
+          list.splice(idx, 1);
+          renderGmDashboard();
+          scheduleGmDashboardSave(true);
+        }
+      });
+    });
   }
 
   function renderGmLogsList() {
@@ -5711,7 +6222,7 @@
     });
 
     if (!filtered.length) {
-      logEl.innerHTML = `<div class="muted" style="font-size:13px">No matching character changes logged yet. Edits appear here automatically as players update their sheets.</div>`;
+      logEl.innerHTML = `<div class="muted" style="font-size:13px">No matching character changes logged yet. Edits appear here automatically as players or the GM update sheets.</div>`;
       return;
     }
 
@@ -5736,7 +6247,7 @@
               <div>
                 <strong>${escapeHtml(entry.characterName)}</strong>
                 <span class="gm-log-cat">${escapeHtml(entry.category)}</span>
-                <span class="muted" style="font-size:11px">by ${escapeHtml(entry.actorName)}</span>
+                <span class="muted" style="font-size:11px">by ${escapeHtml(entry.actorName)}${entry.actorRole === "gm" ? " (GM)" : ""}</span>
               </div>
               <span class="gm-log-time">${escapeHtml(formatRelativeTime(entry.createdAt))}</span>
             </div>
@@ -5748,58 +6259,8 @@
       .join("");
   }
 
-  function openGroupCharactersModal() {
-    if (!activeGamePayload || !activeGamePayload.game.isGm) return;
-    const modal = document.getElementById("groupCharactersModal");
-    const list = document.getElementById("groupModalList");
-    const titleEl = document.getElementById("groupModalGameName");
-    const { game, availableCharacters } = activeGamePayload;
-    if (titleEl) titleEl.textContent = game.name;
-    if (!list) return;
-
-    const chars = availableCharacters || [];
-    if (!chars.length) {
-      list.innerHTML = `<p class="muted">No characters registered on the server yet.</p>`;
-    } else {
-      list.innerHTML = chars
-        .map((c) => {
-          const inThisGame = c.gameId === game.id;
-          return `
-            <div class="group-char-row">
-              <div>
-                <strong>${escapeHtml(c.name || "Unnamed Agent")}</strong>
-                <div class="char-card-meta">Owner: ${escapeHtml(c.ownerName)} ${
-            c.gameName && !inThisGame ? `· Currently in "${escapeHtml(c.gameName)}"` : ""
-          }</div>
-              </div>
-              <button type="button" class="btn btn--sm ${inThisGame ? "btn--outline-red" : "btn--primary"}" data-assign-char="${escapeHtml(
-            c.id
-          )}" data-assigned="${inThisGame ? "1" : "0"}">
-                ${inThisGame ? "Remove from Game" : "Group into Game"}
-              </button>
-            </div>
-          `;
-        })
-        .join("");
-
-      list.querySelectorAll("[data-assign-char]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const cid = btn.dataset.assignChar;
-          const isIn = btn.dataset.assigned === "1";
-          await apiFetch(`/api/characters/${encodeURIComponent(cid)}/game`, {
-            method: "POST",
-            body: JSON.stringify(isIn ? { leave: true } : { gameId: game.id })
-          });
-          await loadGameDetail(game.id);
-          await refreshGamesList();
-          openGroupCharactersModal();
-        });
-      });
-    }
-    if (modal) modal.hidden = false;
-  }
-
   async function enterGmInspect(charId, roster) {
+    await flushGmDashboardSave();
     await loadCharacterIntoEditor(charId, { isGmInspect: true, gameRoster: roster });
     switchTab("sheet");
   }
@@ -5809,14 +6270,11 @@
     inspectedCharacterId = null;
     inspectedMeta = null;
     gmEditEnabled = false;
-    if (activeCharacterId) {
-      await loadCharacterIntoEditor(activeCharacterId, { isGmInspect: false });
-    } else {
-      state = createDefaultState();
-      updateDrawerAccountUi();
-      renderAll();
-    }
+    state = createDefaultState();
+    updateDrawerAccountUi();
+    renderAll();
     switchTab("games");
+    if (activeGameId) await loadGameDetail(activeGameId, { silent: false });
   }
 
   function startPollingLoop() {
@@ -5825,7 +6283,9 @@
       if (document.hidden || !currentUser) return;
       if (activeTab === "games" && activeGameId) {
         await loadGameDetail(activeGameId, { silent: true });
-      } else if (inspectedCharacterId && !gmEditEnabled) {
+      } else if (inspectedCharacterId && !dirtyPendingSync && !saveInFlight) {
+        const activeEl = document.activeElement;
+        if (activeEl && ["INPUT", "TEXTAREA", "SELECT"].includes(activeEl.tagName)) return;
         try {
           const res = await apiFetch(`/api/characters/${encodeURIComponent(inspectedCharacterId)}`);
           const ch = res.character;
@@ -5856,23 +6316,25 @@
     enterAuthenticatedWorkspace();
     await Promise.all([refreshCharactersList(), refreshGamesList()]);
 
+    if (user.role === "gm") {
+      inspectedCharacterId = null;
+      inspectedMeta = null;
+      activeCharacterId = null;
+      activeCharacterMeta = null;
+      state = createDefaultState();
+      updateDrawerAccountUi();
+      renderAll();
+      switchTab("games");
+      return;
+    }
+
     const savedCharId = localStorage.getItem(`ta_active_char_${user.id}`);
     const match = myCharacters.find((c) => c.id === savedCharId) || myCharacters[0];
     if (match) {
       await loadCharacterIntoEditor(match.id);
-      switchTab(user.role === "gm" && myGames.length ? "games" : "sheet");
-    } else if (user.role === "gm") {
-      updateDrawerAccountUi();
-      renderAll();
-      switchTab("games");
+      switchTab(state.arcLocked ? "sheet" : "builder");
     } else {
-      // Check if an older single-player localStorage sheet exists to preserve smoothly
-      let legacyState = null;
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) legacyState = JSON.parse(raw);
-      } catch (e) {}
-      await createCharacterOnServer(legacyState, "builder");
+      await createCharacterOnServer(null, "builder");
     }
   }
 
@@ -5894,7 +6356,7 @@
       if (dispWrap) dispWrap.hidden = !isReg;
       if (roleWrap) roleWrap.hidden = !isReg;
       if (passInput) passInput.setAttribute("autocomplete", isReg ? "new-password" : "current-password");
-      if (submitBtn) submitBtn.textContent = isReg ? "Create Agent Account" : "Sign In to Terminal";
+      if (submitBtn) submitBtn.textContent = isReg ? "Create Account" : "Sign In to Terminal";
       if (errBox) errBox.hidden = true;
     };
 
@@ -5929,6 +6391,7 @@
     if (btnLogout) {
       btnLogout.addEventListener("click", async () => {
         await flushServerSave();
+        await flushGmDashboardSave();
         await apiFetch("/api/auth/logout", { method: "POST", body: "{}" }).catch(() => {});
         showAuthScreen();
       });
@@ -5959,25 +6422,14 @@
       });
     }
 
-    // Games & GM Console actions
-    const btnBecomeGm = document.getElementById("btnBecomeGm");
-    if (btnBecomeGm) {
-      btnBecomeGm.addEventListener("click", async () => {
-        const res = await apiFetch("/api/auth/role", { method: "POST", body: JSON.stringify({ role: "gm" }) });
-        currentUser = res.user;
-        updateDrawerAccountUi();
-        renderGamesControls();
-        showToast("GM tools enabled for this account!");
-      });
-    }
-
+    // Player join game by code
     const btnJoinByCode = document.getElementById("btnJoinGameByCode");
     if (btnJoinByCode) {
       btnJoinByCode.addEventListener("click", async () => {
         const charId = document.getElementById("joinGameCharSelect").value;
         const code = document.getElementById("joinGameCodeInput").value.trim().toUpperCase();
         if (!charId) return showToast("Create or select a character first.");
-        if (!code) return showToast("Enter a Game Invite Code.");
+        if (!code) return showToast("Enter a Game Code.");
         try {
           await apiFetch(`/api/characters/${encodeURIComponent(charId)}/game`, {
             method: "POST",
@@ -5986,13 +6438,14 @@
           document.getElementById("joinGameCodeInput").value = "";
           await refreshCharactersList();
           await refreshGamesList();
-          showToast("Joined game!");
+          showToast("Character joined game!");
         } catch (err) {
           showToast(err.message || "Could not join game.");
         }
       });
     }
 
+    // GM create game
     const btnCreateGame = document.getElementById("btnCreateGame");
     if (btnCreateGame) {
       btnCreateGame.addEventListener("click", async () => {
@@ -6007,6 +6460,7 @@
           document.getElementById("gameNameInput").value = "";
           document.getElementById("gameDescInput").value = "";
           activeGameId = res.game.id;
+          renderedDashboardGameId = null;
           await refreshGamesList();
           showToast(`Created game "${res.game.name}" (${res.game.inviteCode})`);
         } catch (err) {
@@ -6029,16 +6483,25 @@
       });
     }
 
-    const btnOpenGroup = document.getElementById("btnOpenGroupModal");
-    const closeGroup = document.getElementById("closeGroupModal");
-    const doneGroup = document.getElementById("doneGroupModal");
-    const groupModal = document.getElementById("groupCharactersModal");
-    if (btnOpenGroup) btnOpenGroup.addEventListener("click", openGroupCharactersModal);
-    if (closeGroup) closeGroup.addEventListener("click", () => { if (groupModal) groupModal.hidden = true; });
-    if (doneGroup) doneGroup.addEventListener("click", () => { if (groupModal) groupModal.hidden = true; });
-    if (groupModal) {
-      groupModal.addEventListener("click", (e) => {
-        if (e.target.id === "groupCharactersModal") groupModal.hidden = true;
+    const btnRegenerateInvite = document.getElementById("btnRegenerateInvite");
+    if (btnRegenerateInvite) {
+      btnRegenerateInvite.addEventListener("click", async () => {
+        if (!activeGamePayload || !activeGamePayload.game.isGm) return;
+        try {
+          const res = await apiFetch(`/api/games/${encodeURIComponent(activeGamePayload.game.id)}/invite-code`, {
+            method: "POST",
+            body: "{}"
+          });
+          const nextCode = res.inviteCode || (res.game && res.game.inviteCode);
+          if (nextCode) {
+            activeGamePayload.game.inviteCode = nextCode;
+            const badge = document.getElementById("gmInviteCodeBadge");
+            if (badge) badge.textContent = nextCode;
+            showToast(`Generated new game code: ${nextCode}`);
+          }
+        } catch (err) {
+          showToast(err.message || "Could not regenerate game code.");
+        }
       });
     }
 
@@ -6054,8 +6517,9 @@
         if (!confirm(`Delete game "${activeGamePayload.game.name}"? Characters will remain intact.`)) return;
         await apiFetch(`/api/games/${encodeURIComponent(activeGamePayload.game.id)}`, { method: "DELETE" });
         activeGameId = null;
+        renderedDashboardGameId = null;
+        gmDashboardState = null;
         await refreshGamesList();
-        await refreshCharactersList();
         showToast("Game deleted.");
       });
     }
@@ -6065,20 +6529,12 @@
     if (logCharFilter) logCharFilter.addEventListener("change", renderGmLogsList);
     if (logCatFilter) logCatFilter.addEventListener("change", renderGmLogsList);
 
-    // GM Mirror bar controls
+    // GM Control bar controls
     const gmSwitcher = document.getElementById("gmInspectSwitcher");
     if (gmSwitcher) {
       gmSwitcher.addEventListener("change", async () => {
         const cid = gmSwitcher.value;
         if (cid) await enterGmInspect(cid);
-      });
-    }
-    const gmToggleEdit = document.getElementById("toggleGmEditMode");
-    if (gmToggleEdit) {
-      gmToggleEdit.addEventListener("change", () => {
-        gmEditEnabled = gmToggleEdit.checked;
-        updateDrawerAccountUi();
-        showToast(gmEditEnabled ? "GM editing enabled for this sheet." : "Switched to read-only GM mirror.");
       });
     }
     const btnExitInspect = document.getElementById("btnExitGmInspect");
@@ -6087,8 +6543,12 @@
     // Offline flush & online sync recovery
     window.addEventListener("online", () => {
       if (dirtyPendingSync) flushServerSave();
+      if (gmDashboardSaveTimer) flushGmDashboardSave();
     });
-    window.addEventListener("pagehide", () => flushServerSave());
+    window.addEventListener("pagehide", () => {
+      flushServerSave();
+      flushGmDashboardSave();
+    });
   }
 
   async function bootstrapApp() {
