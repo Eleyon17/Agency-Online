@@ -571,7 +571,7 @@ body.is-drawer-open .fab-menu-btn {
 .drawer-badge--arc { background: linear-gradient(135deg, var(--blue), var(--red)); }
 .drawer-badge--ink { background: var(--ink); }
 .drawer-badge--gm { background: var(--red); }
-.drawer-badge--ref { background: #b45309; }
+.drawer-badge--ref { background: var(--red); color: #fff; }
 .drawer-badge--pw { background: var(--blue); }
 
 .drawer-btn-copy {

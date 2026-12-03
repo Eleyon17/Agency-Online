@@ -18,7 +18,7 @@ RUN useradd --create-home --shell /usr/sbin/nologin appuser \
 
 COPY --chown=appuser:appuser index.html styles.css app.js data.js \
      playwall_a_e.js playwall_f_l.js playwall_m_r.js playwall_s_z.js \
-     urgency_cage.jpg manifest.webmanifest sw.js server.py ./
+     urgency_cage.jpg rolling_quick_reference.jpg manifest.webmanifest sw.js server.py ./
 COPY --chown=appuser:appuser icons ./icons
 
 USER appuser
