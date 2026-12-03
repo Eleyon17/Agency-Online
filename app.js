@@ -5721,9 +5721,36 @@
       caseTitle: typeof src.caseTitle === "string" ? src.caseTitle : "",
       missionPhase: typeof src.missionPhase === "string" ? src.missionPhase : "Morning Briefing",
       anomalyAlias: typeof src.anomalyAlias === "string" ? src.anomalyAlias : "",
+      anomalyFocus: typeof src.anomalyFocus === "string" ? src.anomalyFocus : "",
       anomalyDomain: typeof src.anomalyDomain === "string" ? src.anomalyDomain : "",
       anomalyTell: typeof src.anomalyTell === "string" ? src.anomalyTell : "",
+      anomalyImpulse: typeof src.anomalyImpulse === "string" ? src.anomalyImpulse : "",
+      anomalyHistory: typeof src.anomalyHistory === "string" ? src.anomalyHistory : "",
+      anomalyAppearance: typeof src.anomalyAppearance === "string" ? src.anomalyAppearance : "",
+      anomalySituation: typeof src.anomalySituation === "string" ? src.anomalySituation : "",
       anomalyBehavior: typeof src.anomalyBehavior === "string" ? src.anomalyBehavior : "",
+      morningMeetings: typeof src.morningMeetings === "string" ? src.morningMeetings : "",
+      missionBriefing: typeof src.missionBriefing === "string" ? src.missionBriefing : "",
+      chaosEffects: arr(src.chaosEffects).map((ce) => ({
+        cost: (ce && ce.cost) || "",
+        name: (ce && ce.name) || "",
+        effect: (ce && ce.effect) || "",
+        introduced: Boolean(ce && ce.introduced)
+      })),
+      specialRuleCost: typeof src.specialRuleCost === "string" ? src.specialRuleCost : "",
+      specialRuleText: typeof src.specialRuleText === "string" ? src.specialRuleText : "",
+      vaultRequisitions: arr(src.vaultRequisitions).map((vr) => ({
+        name: (vr && vr.name) || "",
+        cost: (vr && vr.cost) || "",
+        effect: (vr && vr.effect) || ""
+      })),
+      missionAbilities: arr(src.missionAbilities).map((ma) => ({
+        name: (ma && ma.name) || "",
+        triggerQuality: (ma && ma.triggerQuality) || "",
+        success: (ma && ma.success) || "",
+        bonus: (ma && ma.bonus) || "",
+        failure: (ma && ma.failure) || ""
+      })),
       focuses: arr(src.focuses).map((f) => ({
         title: (f && f.title) || "",
         status: (f && f.status) || "Active",
@@ -5932,8 +5959,8 @@
 
     container.innerHTML = `
       <div class="gm-dash-grid">
-        <!-- CHAOS POOL & BRIEFING -->
-        <section class="gm-dash-card">
+        <!-- CHAOS POOL & ANOMALY PROFILE -->
+        <section class="gm-dash-card gm-dash-card--wide">
           <div class="gm-dash-card-head">
             <h4>Chaos Pool &amp; Anomaly Profile</h4>
             <span class="mini-tag" style="background:var(--red);color:#fff;border-color:var(--red)">CHAOS: ${d.chaosPool}</span>
@@ -5966,29 +5993,57 @@
               <input type="text" data-dash-field="anomalyAlias" value="${escapeHtml(d.anomalyAlias)}" placeholder="Cover name / Designation" />
             </label>
             <label class="gm-dash-field">
-              <span>Domain / Vector</span>
-              <input type="text" data-dash-field="anomalyDomain" value="${escapeHtml(d.anomalyDomain)}" placeholder="Location, medium, or spread" />
+              <span>Focus</span>
+              <input type="text" data-dash-field="anomalyFocus" value="${escapeHtml(d.anomalyFocus)}" placeholder="Core thought/feeling driving the Anomaly" />
+            </label>
+            <label class="gm-dash-field">
+              <span>Domain</span>
+              <input type="text" data-dash-field="anomalyDomain" value="${escapeHtml(d.anomalyDomain)}" placeholder="Location, medium, or place of power" />
+            </label>
+            <label class="gm-dash-field">
+              <span>Impulse</span>
+              <input type="text" data-dash-field="anomalyImpulse" value="${escapeHtml(d.anomalyImpulse)}" placeholder="What it aggressively pursues" />
+            </label>
+          </div>
+          <div class="gm-dash-fields-2" style="margin-top:8px">
+            <label class="gm-dash-field">
+              <span>History</span>
+              <textarea rows="3" data-dash-field="anomalyHistory" placeholder="Backstory of the neighborhood, host, or incident...">${escapeHtml(d.anomalyHistory)}</textarea>
+            </label>
+            <label class="gm-dash-field">
+              <span>Appearance</span>
+              <textarea rows="3" data-dash-field="anomalyAppearance" placeholder="Physical form, visual cues, and movement...">${escapeHtml(d.anomalyAppearance)}</textarea>
+            </label>
+            <label class="gm-dash-field">
+              <span>Current Situation</span>
+              <textarea rows="3" data-dash-field="anomalySituation" placeholder="Recent escalations, victims, or active Minor Anomalies...">${escapeHtml(d.anomalySituation)}</textarea>
+            </label>
+            <label class="gm-dash-field">
+              <span>Signature Tell &amp; Behavior Notes</span>
+              <textarea rows="3" data-dash-field="anomalyBehavior" placeholder="Observable tells, reactions, and how it behaves...">${escapeHtml(d.anomalyBehavior)}</textarea>
+            </label>
+          </div>
+        </section>
+
+        <!-- PRE-INVESTIGATION & OBJECTIVES -->
+        <section class="gm-dash-card gm-dash-card--wide">
+          <div class="gm-dash-card-head">
+            <h4>Pre-Investigation, Briefing &amp; Objectives</h4>
+            <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddOptObj">+ Optional Objective</button>
+          </div>
+          <div class="gm-dash-fields-2">
+            <label class="gm-dash-field">
+              <span>Morning Meetings (Hooks &amp; Omens)</span>
+              <textarea rows="4" data-dash-field="morningMeetings" placeholder="• A Relationship canceled plans...&#10;• An Agent's TV muted...">${escapeHtml(d.morningMeetings)}</textarea>
+            </label>
+            <label class="gm-dash-field">
+              <span>Mission Briefing</span>
+              <textarea rows="4" data-dash-field="missionBriefing" placeholder="Official Agency briefing read to the Field Team...">${escapeHtml(d.missionBriefing)}</textarea>
             </label>
           </div>
           <label class="gm-dash-field" style="margin-top:8px">
-            <span>Signature Tell / Phenomenon</span>
-            <input type="text" data-dash-field="anomalyTell" value="${escapeHtml(d.anomalyTell)}" placeholder="Observable cue when Anomaly is nearby..." />
-          </label>
-          <label class="gm-dash-field" style="margin-top:8px">
-            <span>Anomaly Behavior &amp; Chaos Spends</span>
-            <textarea rows="3" data-dash-field="anomalyBehavior" placeholder="How the Anomaly reacts, escalates, and spends Chaos...">${escapeHtml(d.anomalyBehavior)}</textarea>
-          </label>
-        </section>
-
-        <!-- OBJECTIVES -->
-        <section class="gm-dash-card">
-          <div class="gm-dash-card-head">
-            <h4>Primary &amp; Optional Objectives</h4>
-            <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddOptObj">+ Optional Objective</button>
-          </div>
-          <label class="gm-dash-field">
             <span>Primary Mission Objective</span>
-            <textarea rows="3" data-dash-field="primaryObjective" placeholder="Core stabilization goal assigned by the Agency...">${escapeHtml(d.primaryObjective)}</textarea>
+            <textarea rows="2" data-dash-field="primaryObjective" placeholder="Core stabilization goal assigned by the Agency...">${escapeHtml(d.primaryObjective)}</textarea>
           </label>
           <div class="gm-dash-subhead">Optional Objectives</div>
           <div class="gm-dash-list">
@@ -6006,13 +6061,55 @@
                       <button type="button" class="card-remove-btn" data-dash-remove="optionalObjectives" data-idx="${idx}" title="Remove">×</button>
                     </div>
                     <input type="text" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="text" value="${escapeHtml(o.text)}" placeholder="Optional objective..." />
-                    <input type="text" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="reward" value="${escapeHtml(o.reward)}" placeholder="Commendations / bonus / consequence..." />
+                    <input type="text" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="reward" value="${escapeHtml(o.reward)}" placeholder="Commendations / Demerits / bonus..." />
                   </div>
                 `
                     )
                     .join("")
                 : `<p class="muted" style="font-size:12px">No optional objectives added yet.</p>`
             }
+          </div>
+        </section>
+
+        <!-- CHAOS EFFECTS & SPECIAL RULE -->
+        <section class="gm-dash-card gm-dash-card--wide">
+          <div class="gm-dash-card-head">
+            <h4>Chaos Effects &amp; Special Rule</h4>
+            <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddChaosEffect">+ Add Chaos Effect</button>
+          </div>
+          <div class="gm-dash-list">
+            ${
+              d.chaosEffects.length
+                ? d.chaosEffects
+                    .map(
+                      (ce, idx) => `
+                  <div class="gm-dash-item">
+                    <div class="gm-dash-item-top">
+                      <input type="text" style="max-width:85px;font-weight:800" data-dash-arr="chaosEffects" data-idx="${idx}" data-key="cost" value="${escapeHtml(ce.cost)}" placeholder="Cost (e.g. 2)" />
+                      <input type="text" style="flex:1;font-weight:800" data-dash-arr="chaosEffects" data-idx="${idx}" data-key="name" value="${escapeHtml(ce.name)}" placeholder="Effect Name (e.g. Corrupt, Echo, Expand)" />
+                      <label class="gm-dash-check">
+                        <input type="checkbox" data-dash-arr="chaosEffects" data-idx="${idx}" data-key="introduced" ${ce.introduced ? "checked" : ""} />
+                        <span>New in Mission</span>
+                      </label>
+                      <button type="button" class="card-remove-btn" data-dash-remove="chaosEffects" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <textarea rows="2" data-dash-arr="chaosEffects" data-idx="${idx}" data-key="effect" placeholder="What happens when the Anomaly spends this Chaos...">${escapeHtml(ce.effect)}</textarea>
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12px">No Chaos Effects added yet.</p>`
+            }
+          </div>
+          <div class="gm-dash-fields-2" style="margin-top:8px">
+            <label class="gm-dash-field">
+              <span>Special Rule Chaos Gain / Trigger</span>
+              <input type="text" data-dash-field="specialRuleCost" value="${escapeHtml(d.specialRuleCost)}" placeholder="e.g. +5 Chaos" />
+            </label>
+            <label class="gm-dash-field">
+              <span>Special Rule Description</span>
+              <input type="text" data-dash-field="specialRuleText" value="${escapeHtml(d.specialRuleText)}" placeholder="e.g. Singing or playing music gives the Anomaly 5 Chaos" />
+            </label>
           </div>
         </section>
 
@@ -6075,6 +6172,63 @@
                     )
                     .join("")
                 : `<p class="muted" style="font-size:12px">No Loose Ends recorded yet.</p>`
+            }
+          </div>
+        </section>
+
+        <!-- VAULT REQUISITIONS & UNLOCKABLE ANOMALY ABILITIES -->
+        <section class="gm-dash-card">
+          <div class="gm-dash-card-head">
+            <h4>Vault Requisitions (Mission Rewards)</h4>
+            <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddVaultReq">+ Add Requisition</button>
+          </div>
+          <div class="gm-dash-list">
+            ${
+              d.vaultRequisitions.length
+                ? d.vaultRequisitions
+                    .map(
+                      (vr, idx) => `
+                  <div class="gm-dash-item">
+                    <div class="gm-dash-item-top">
+                      <input type="text" style="flex:1;font-weight:800" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="name" value="${escapeHtml(vr.name)}" placeholder="Requisition Name (e.g. Wire Pals)" />
+                      <input type="text" style="max-width:130px" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="cost" value="${escapeHtml(vr.cost)}" placeholder="Cost (e.g. 6 / set)" />
+                      <button type="button" class="card-remove-btn" data-dash-remove="vaultRequisitions" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <textarea rows="3" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="effect" placeholder="How the requisition works, limitations, and Agency dashboard access...">${escapeHtml(vr.effect)}</textarea>
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12px">No Vault Requisitions added yet.</p>`
+            }
+          </div>
+        </section>
+
+        <section class="gm-dash-card">
+          <div class="gm-dash-card-head">
+            <h4>Anomaly Abilities (Mission Unlocks)</h4>
+            <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddAbility">+ Add Ability</button>
+          </div>
+          <div class="gm-dash-list">
+            ${
+              d.missionAbilities.length
+                ? d.missionAbilities
+                    .map(
+                      (ma, idx) => `
+                  <div class="gm-dash-item">
+                    <div class="gm-dash-item-top">
+                      <input type="text" style="flex:1;font-weight:800" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="name" value="${escapeHtml(ma.name)}" placeholder="Ability Name (e.g. Sympathetic Vibration)" />
+                      <button type="button" class="card-remove-btn" data-dash-remove="missionAbilities" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <input type="text" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="triggerQuality" value="${escapeHtml(ma.triggerQuality)}" placeholder="Trigger & Quality (e.g. Touch anything and roll Attentiveness)" />
+                    <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="success" placeholder="On a success...">${escapeHtml(ma.success)}</textarea>
+                    <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="bonus" placeholder="On every third 3 / Triscendence bonus options...">${escapeHtml(ma.bonus)}</textarea>
+                    <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="failure" placeholder="On a failure...">${escapeHtml(ma.failure)}</textarea>
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12px">No mission-specific Anomaly Abilities added yet.</p>`
             }
           </div>
         </section>
@@ -6147,6 +6301,9 @@
       });
     };
     bindAdd("btnDashAddOptObj", "optionalObjectives", { text: "", reward: "", done: false });
+    bindAdd("btnDashAddChaosEffect", "chaosEffects", { cost: "", name: "", effect: "", introduced: false });
+    bindAdd("btnDashAddVaultReq", "vaultRequisitions", { name: "", cost: "", effect: "" });
+    bindAdd("btnDashAddAbility", "missionAbilities", { name: "", triggerQuality: "", success: "", bonus: "", failure: "" });
     bindAdd("btnDashAddFocus", "focuses", { title: "", status: "Active", detail: "" });
     bindAdd("btnDashAddLooseEnd", "looseEnds", { title: "", detail: "", resolved: false });
     bindAdd("btnDashAddLoc", "locationsNpcs", { name: "", role: "", notes: "" });
