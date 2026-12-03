@@ -164,6 +164,7 @@
   let gmDashboardSaveTimer = null;
   let renderedDashboardGameId = null;
   let gmDashActiveTab = "live";
+  let gmWeatherFilter = "all";
 
   function deepMerge(base, incoming) {
     if (Array.isArray(base)) return Array.isArray(incoming) ? incoming : base;
@@ -5717,8 +5718,16 @@
       return Number.isFinite(n) && n >= 0 ? n : fallback;
     };
     const arr = (v) => (Array.isArray(v) ? v : []);
+    const rawWeather = src.weatherStages && typeof src.weatherStages === "object" ? src.weatherStages : {};
+    const weatherStages = {};
+    Object.keys(rawWeather).forEach((k) => {
+      const s = parseInt(rawWeather[k], 10);
+      if (Number.isFinite(s) && s >= 0 && s <= 3) weatherStages[String(k)] = s;
+    });
     return {
       chaosPool: num(src.chaosPool, 0),
+      branchLooseEnds: num(src.branchLooseEnds, 0),
+      weatherStages,
       caseTitle: typeof src.caseTitle === "string" ? src.caseTitle : "",
       missionPhase: typeof src.missionPhase === "string" ? src.missionPhase : "Morning Briefing",
       anomalyAlias: typeof src.anomalyAlias === "string" ? src.anomalyAlias : "",
@@ -5960,7 +5969,13 @@
     const tab = gmDashActiveTab || "live";
     const showAll = tab === "all";
     const openLooseEnds = d.looseEnds.filter((l) => !l.resolved).length;
-    const activeFocuses = d.focuses.filter((f) => f.status !== "Contained").length;
+    const branchLE = d.branchLooseEnds || 0;
+    const tiers = DATA.UNRAVELING_TIERS || [];
+    let currentTierIdx = 0;
+    tiers.forEach((t, i) => {
+      if (branchLE >= t.min) currentTierIdx = i;
+    });
+    const currentTier = tiers[currentTierIdx] || { min: 0, chaos: "0", weather: "0", restriction: "" };
 
     const liveSectionHtml = `
       <div class="gm-dash-grid">
@@ -6019,45 +6034,16 @@
           </div>
         </section>
 
-        <!-- FOCUSES -->
-        <section class="gm-dash-card gm-dash-card--a">
-          <div class="gm-dash-card-head">
-            <h4>Focuses &amp; Threads</h4>
-            <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddFocus">+ Add Focus</button>
-          </div>
-          <div class="gm-dash-list">
-            ${
-              d.focuses.length
-                ? d.focuses
-                    .map(
-                      (f, idx) => `
-                  <div class="gm-dash-item ${f.status === "Contained" ? "is-resolved" : ""}">
-                    <div class="gm-dash-item-top">
-                      <input type="text" style="flex:1;font-weight:700" data-dash-arr="focuses" data-idx="${idx}" data-key="title" value="${escapeHtml(f.title)}" placeholder="Focus subject, vessel, or anomaly anchor..." />
-                      <select data-dash-arr="focuses" data-idx="${idx}" data-key="status" style="width:auto">
-                        ${["Active", "Escalating", "Contained"]
-                          .map((st) => `<option value="${st}" ${f.status === st ? "selected" : ""}>${st}</option>`)
-                          .join("")}
-                      </select>
-                      <button type="button" class="card-remove-btn" data-dash-remove="focuses" data-idx="${idx}" title="Remove">×</button>
-                    </div>
-                    <textarea rows="2" data-dash-arr="focuses" data-idx="${idx}" data-key="detail" placeholder="Clues, triggers, or current status...">${escapeHtml(f.detail)}</textarea>
-                  </div>
-                `
-                    )
-                    .join("")
-                : `<p class="muted" style="font-size:12.5px">No Focuses added yet.</p>`
-            }
-          </div>
-        </section>
-
         <!-- LOOSE ENDS -->
-        <section class="gm-dash-card gm-dash-card--r">
+        <section class="gm-dash-card gm-dash-card--wide gm-dash-card--r">
           <div class="gm-dash-card-head">
-            <h4>Loose Ends &amp; Fallout</h4>
+            <div>
+              <h4>Loose Ends &amp; Fallout</h4>
+              <span class="gm-dash-head-sub">Track individual witnesses/leaks here; manage total Branch Loose Ends &amp; Weather Events in Pre-Investigation &amp; Prep</span>
+            </div>
             <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddLooseEnd">+ Add Loose End</button>
           </div>
-          <div class="gm-dash-list">
+          <div class="gm-dash-loc-grid">
             ${
               d.looseEnds.length
                 ? d.looseEnds
@@ -6077,7 +6063,7 @@
                 `
                     )
                     .join("")
-                : `<p class="muted" style="font-size:12.5px">No Loose Ends recorded yet.</p>`
+                : `<p class="muted" style="font-size:12.5px;grid-column:1/-1">No Loose Ends recorded yet.</p>`
             }
           </div>
         </section>
@@ -6170,6 +6156,69 @@
       </div>
     `;
 
+    const weatherEvents = DATA.WEATHER_EVENTS || [];
+    const filteredWeather =
+      gmWeatherFilter === "active"
+        ? weatherEvents.filter((we) => (d.weatherStages[String(we.num)] || 0) > 0)
+        : weatherEvents;
+
+    const weatherGridHtml = filteredWeather.length
+      ? filteredWeather
+          .map((we) => {
+            const st = d.weatherStages[String(we.num)] || 0;
+            if (we.type === "remove") {
+              return `
+                <div class="unr-we-card unr-we-card--remove">
+                  <div class="unr-we-head">
+                    <span class="unr-we-num unr-we-num--red">${we.num}</span>
+                    <strong>Agency Cleanup</strong>
+                    <button type="button" class="btn btn--sm btn--outline-red" data-ble-delta="${we.delta}" title="Apply to Branch Loose Ends">Apply (${we.delta})</button>
+                  </div>
+                  <p class="unr-we-text">${escapeHtml(we.text)}</p>
+                </div>
+              `;
+            }
+            if (we.type === "single") {
+              return `
+                <div class="unr-we-card unr-we-card--single ${st > 0 ? "is-active-we" : ""}">
+                  <div class="unr-we-head">
+                    <span class="unr-we-num">${we.num}</span>
+                    <div class="unr-stage-btns">
+                      <button type="button" class="unr-stage-btn ${st === 0 ? "is-on" : ""}" data-we-num="${we.num}" data-we-stage="0">Off</button>
+                      <button type="button" class="unr-stage-btn ${st > 0 ? "is-on" : ""}" data-we-num="${we.num}" data-we-stage="1">Active</button>
+                    </div>
+                    ${
+                      we.delta
+                        ? `<button type="button" class="btn btn--sm btn--outline-red" data-ble-delta="${we.delta}">+${we.delta} Loose Ends</button>`
+                        : ""
+                    }
+                  </div>
+                  <p class="unr-we-text">${escapeHtml(we.text)}</p>
+                </div>
+              `;
+            }
+            return `
+              <div class="unr-we-card ${st > 0 ? "is-active-we" : ""}">
+                <div class="unr-we-head">
+                  <span class="unr-we-num">${we.num}</span>
+                  <div class="unr-stage-btns" role="group" aria-label="Weather Event ${we.num} stage">
+                    <button type="button" class="unr-stage-btn ${st === 0 ? "is-on" : ""}" data-we-num="${we.num}" data-we-stage="0">—</button>
+                    <button type="button" class="unr-stage-btn ${st === 1 ? "is-on" : ""}" data-we-num="${we.num}" data-we-stage="1">${we.num}a</button>
+                    <button type="button" class="unr-stage-btn ${st === 2 ? "is-on" : ""}" data-we-num="${we.num}" data-we-stage="2">${we.num}b</button>
+                    <button type="button" class="unr-stage-btn ${st === 3 ? "is-on" : ""}" data-we-num="${we.num}" data-we-stage="3">${we.num}c</button>
+                  </div>
+                </div>
+                <div class="unr-we-stages">
+                  <div class="unr-we-stage ${st === 1 ? "is-current" : ""}"><strong>${we.num}a:</strong> ${escapeHtml(we.a)}</div>
+                  <div class="unr-we-stage ${st === 2 ? "is-current" : ""}"><strong>${we.num}b:</strong> ${escapeHtml(we.b)}</div>
+                  <div class="unr-we-stage ${st === 3 ? "is-current" : ""}"><strong>${we.num}c:</strong> ${escapeHtml(we.c)}</div>
+                </div>
+              </div>
+            `;
+          })
+          .join("")
+      : `<p class="muted" style="font-size:12.5px;grid-column:1/-1">No Weather Events marked active yet. Switch to <strong>All (1–20)</strong> to mark rolled events.</p>`;
+
     const prepSectionHtml = `
       <div class="gm-dash-grid">
         <section class="gm-dash-card gm-dash-card--wide gm-dash-card--r">
@@ -6190,6 +6239,82 @@
               <textarea rows="6" data-dash-field="missionBriefing" placeholder="Official Agency briefing read to the Field Team...">${escapeHtml(d.missionBriefing)}</textarea>
             </label>
           </div>
+        </section>
+
+        <!-- THE UNRAVELING: BRANCH LOOSE ENDS & WEATHER EVENTS (GM ONLY) -->
+        <section class="gm-dash-card gm-dash-card--wide gm-dash-card--c">
+          <div class="gm-dash-card-head">
+            <div>
+              <h4>The Unraveling — Branch Loose Ends &amp; Weather Events</h4>
+              <span class="gm-dash-head-sub">Check Branch Loose Ends prior to every mission to set Starting Chaos, cumulative Branch Restrictions, and d20 Weather Events</span>
+            </div>
+            <span class="ref-pill ref-pill--red">GM ONLY</span>
+          </div>
+
+          <div class="unr-top-bar">
+            <div class="unr-counter-box">
+              <span class="gm-dash-lbl" style="margin-bottom:4px">Branch Loose Ends Total</span>
+              <div class="gm-chaos-controls">
+                <button type="button" class="btn btn--sm btn--ghost" data-ble-delta="-1">−1</button>
+                <input type="number" min="0" max="999" id="dashBranchLooseEndsInput" class="gm-chaos-num" value="${branchLE}" />
+                <button type="button" class="btn btn--sm btn--outline-red" data-ble-delta="1">+1</button>
+                <button type="button" class="btn btn--sm btn--outline-red" data-ble-delta="7" title="Each time an Anomaly escapes, add 7 Loose Ends">+7 Escaped</button>
+              </div>
+            </div>
+            <div class="unr-tier-readout">
+              <div class="unr-stat-pill">
+                <span>Starting Chaos</span>
+                <strong>${escapeHtml(currentTier.chaos)}</strong>
+              </div>
+              <div class="unr-stat-pill">
+                <span>Weather Events (d20)</span>
+                <strong>${escapeHtml(currentTier.weather)}</strong>
+              </div>
+              <div class="unr-stat-pill">
+                <span>Current Threshold</span>
+                <strong>${currentTier.min}+ LE</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="unr-table-wrap">
+            <table class="unr-table">
+              <thead>
+                <tr>
+                  <th>Loose Ends</th>
+                  <th>Starting Chaos</th>
+                  <th>Weather Events</th>
+                  <th>Branch Restrictions (Cumulative)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${tiers
+                  .map(
+                    (t, idx) => `
+                  <tr class="${idx === currentTierIdx ? "is-current-tier" : idx < currentTierIdx ? "is-active-tier" : ""}">
+                    <td><strong>${t.min}</strong></td>
+                    <td><strong>${escapeHtml(t.chaos)}</strong></td>
+                    <td><strong>${escapeHtml(t.weather)}</strong></td>
+                    <td>${escapeHtml(t.restriction)}</td>
+                  </tr>
+                `
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="unr-weather-head">
+            <div>
+              <strong>Weather Events Chart (Roll d20 during Prep)</strong>
+              <span class="muted" style="font-size:12px;display:block">1st roll = Xa (Initial), 2nd roll = Xb (Increased), 3rd roll = Xc (Extreme). Multiples of 3 immediately remove Loose Ends.</span>
+            </div>
+            <div class="unr-filter-pills">
+              <button type="button" class="btn btn--sm ${gmWeatherFilter === "all" ? "btn--primary" : "btn--ghost"}" data-we-filter="all">All (1–20)</button>
+              <button type="button" class="btn btn--sm ${gmWeatherFilter === "active" ? "btn--primary" : "btn--ghost"}" data-we-filter="active">Active Only</button>
+            </div>
+          </div>
+          <div class="unr-weather-grid">${weatherGridHtml}</div>
         </section>
 
         <section class="gm-dash-card gm-dash-card--wide gm-dash-card--ink">
@@ -6319,8 +6444,8 @@
           <div class="gm-chaos-head-row">
             <span class="gm-dash-lbl" style="margin-bottom:0">Chaos Pool</span>
             <div class="gm-cmd-pills">
-              <span class="ref-pill ref-pill--blue">${activeFocuses} Focuses</span>
-              <span class="ref-pill ref-pill--gold">${openLooseEnds} Loose Ends</span>
+              <span class="ref-pill ref-pill--red">Branch LE: ${branchLE}</span>
+              <span class="ref-pill ref-pill--gold">${openLooseEnds} Logged</span>
             </div>
           </div>
           <div class="gm-chaos-controls">
@@ -6364,6 +6489,41 @@
     container.querySelectorAll("[data-gm-dash-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         gmDashActiveTab = btn.dataset.gmDashTab;
+        renderGmDashboard();
+      });
+    });
+
+    // Bind Branch Loose Ends & Weather Events controls
+    const setBranchLooseEnds = (nextVal) => {
+      gmDashboardState.branchLooseEnds = Math.max(0, Math.min(999, nextVal));
+      renderGmDashboard();
+      scheduleGmDashboardSave(true);
+    };
+    const bleInput = document.getElementById("dashBranchLooseEndsInput");
+    if (bleInput) {
+      bleInput.addEventListener("change", () => {
+        const v = parseInt(bleInput.value, 10);
+        setBranchLooseEnds(Number.isFinite(v) && v >= 0 ? v : 0);
+      });
+    }
+    container.querySelectorAll("[data-ble-delta]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const delta = parseInt(btn.dataset.bleDelta, 10) || 0;
+        setBranchLooseEnds((gmDashboardState.branchLooseEnds || 0) + delta);
+      });
+    });
+    container.querySelectorAll("[data-we-stage]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const num = String(btn.dataset.weNum);
+        const stage = parseInt(btn.dataset.weStage, 10) || 0;
+        gmDashboardState.weatherStages[num] = stage;
+        renderGmDashboard();
+        scheduleGmDashboardSave(true);
+      });
+    });
+    container.querySelectorAll("[data-we-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        gmWeatherFilter = btn.dataset.weFilter;
         renderGmDashboard();
       });
     });

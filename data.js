@@ -1790,6 +1790,197 @@ window.TA_DATA = (function () {
     }
   ];
 
+  const UNRAVELING_TIERS = [
+    {
+      min: 0,
+      chaos: "0",
+      weather: "0",
+      restriction: "Only those provided by the terms of Agency employment."
+    },
+    {
+      min: 11,
+      chaos: "5",
+      weather: "1",
+      restriction:
+        "Agents' Relationships will spontaneously remind them of their Agency duties and the importance of reducing Loose Ends during otherwise normal conversations."
+    },
+    {
+      min: 22,
+      chaos: "10",
+      weather: "2",
+      restriction:
+        "To receive the effects of a Triscendence, Agents must give a short speech affirming their commitment to undoing Loose Ends and Stabilizing Reality."
+    },
+    {
+      min: 33,
+      chaos: "15",
+      weather: "3",
+      restriction: "Agents must count (aloud or equivalent) to 3 before making any roll."
+    },
+    {
+      min: 44,
+      chaos: "20",
+      weather: "4",
+      restriction: "Agents are no longer eligible for MVP until the Loose Ends count drops below 44."
+    },
+    {
+      min: 55,
+      chaos: "25",
+      weather: "5",
+      restriction:
+        'Read Agents the following: "All Agents will have their contracts terminated if the Loose End count reaches 66. If you are unable to reduce this number through Missions, you must work additional hours: strike out one box from the end of all Work-Life Balance tracks to remove 6 Loose Ends on your own."'
+    },
+    {
+      min: 66,
+      chaos: "N/A",
+      weather: "N/A",
+      restriction:
+        "At the end of the current mission, the active Field Team is forced into retirement. They must select from among the retirement options available to them. If they have none, they are sent to the Vault. The Loose End count for this region is reduced by 11, and an additional 11 for each Agent that uses a retirement option provided by their Competency."
+    },
+    {
+      min: 77,
+      chaos: "N/A",
+      weather: "N/A",
+      restriction:
+        "The Unraveling threatens to begin. To avoid this, the Branch's region will be removed from existence. [GO TO: W7]"
+    }
+  ];
+
+  const WEATHER_EVENTS = [
+    {
+      num: 1,
+      type: "tiered",
+      a: "A light drizzle.",
+      b: "Pouring rain.",
+      c: "A roaring thunderstorm."
+    },
+    {
+      num: 2,
+      type: "tiered",
+      a: "The Agents' new mission is an exact mission they've done before, with every detail the same. No one except for the Field Team, including the Agency, remembers that it already happened.",
+      b: "The Agents' new mission is an exact mission they've done before, with every detail the same except there are 2 of every important figure (the Anomaly, relevant NPCs). No one except for the Field Team, including the Agency, remembers that it already happened. Duplicates work together to accomplish goals, they barely acknowledge each other, and are unconcerned with their existence as duplicates.",
+      c: "The Agents wake up inhabiting the lives of important participants in a previous mission. They must act out the mission until their actual selves arrive to capture the Anomaly. Anything they change is changed in the original timeline of the mission. This can have ripple effects on the time since then."
+    },
+    {
+      num: 3,
+      type: "remove",
+      delta: -1,
+      text: "Loose End Located! Agency employees remove 1 Loose End."
+    },
+    {
+      num: 4,
+      type: "tiered",
+      a: "Everyone is reluctant to leave their cars. For the duration of this mission, mundane people spend as much time as possible inside vehicles.",
+      b: "As in 4a, plus: people will not willingly leave a car for any reason. Anyone forced to leave will do whatever they can to return. Anyone without a car woke up to find they have one now. Peoples' cars also include whimsical amenities such as external robot hands and a modest vertical jump.",
+      c: "For the duration of this mission, everyone in the world is an anthropomorphic car. (They do not remember an alternative to this.)"
+    },
+    {
+      num: 5,
+      type: "tiered",
+      a: "Guilt weighs heavily on the world. All citizens of the region around this Branch will tend toward apology and regret. Agents can remove 5 Chaos from the pool by giving a sincere apology for something they genuinely regret.",
+      b: "As in 5a, plus: forgiveness is impossible. For the duration of this mission, no one may forgive.",
+      c: 'Judgment is watching. Ask each Agent privately for 3 things they believe are "kind of awful for someone to do." If anyone performs one of these behaviors, they immediately die.'
+    },
+    {
+      num: 6,
+      type: "remove",
+      delta: -2,
+      text: "Loose End Located! Agency employees remove 2 Loose Ends."
+    },
+    {
+      num: 7,
+      type: "tiered",
+      a: "Agents' Anomalous connection intensifies temporarily. During this mission, Agents can channel each others' Anomaly powers regardless of distance between them.",
+      b: "Agents' Anomalies connect more deeply to the world around them. As in 7a, plus: Agents can channel their Anomalous abilities through their Relationships and use them from their perspective. Failures and other effects the ability applies to the user apply to the one who has channeled the effect.",
+      c: "As in 7b, plus: for the duration of this mission, all starting Anomaly abilities in the Core Rulebook are available to every Agent."
+    },
+    {
+      num: 8,
+      type: "tiered",
+      a: "Bright sunshine.",
+      b: "Harsh, quickly-burning sunlight.",
+      c: "The sun has shifted hues. Exposure to its light causes strange changes to living bodies."
+    },
+    {
+      num: 9,
+      type: "remove",
+      delta: -3,
+      text: "Loose End Located! Agency employees remove 3 Loose Ends."
+    },
+    {
+      num: 10,
+      type: "tiered",
+      a: "Random thoughts throughout this region begin manifesting as Ripples. Particularly heightened thoughts or emotions can create a tiny, aggressive personification of that feeling with 1 Threat and 1 Stability.",
+      b: "As in 10a, plus: Any time Chaos is spent, that many Ripples are created: recent sentences spoken at the table are personified as tiny aggressive monsters with 1 Threat and 1 Stability.",
+      c: "As this mission begins, 1,000 Ripples are swarming the Region. Each one that is found and defeated is forgotten, its actions remembered only as intrusive thoughts or unlucky coincidences."
+    },
+    {
+      num: 11,
+      type: "tiered",
+      a: "Agents wake up experiencing each others' lives. Their Realities and Relationships are randomly swapped for the duration of the mission.",
+      b: "The first time each Agent would see a Relationship this mission, that Relationship has been replaced with a version of the Agent whose player typically plays them, with the same relationship to the Agent the relationship had.",
+      c: "For the duration of this mission, all players play as a different players' Agent."
+    },
+    {
+      num: 12,
+      type: "remove",
+      delta: -4,
+      text: "Loose End Located! Agency employees remove 4 Loose Ends."
+    },
+    {
+      num: 13,
+      type: "single",
+      delta: 0,
+      text: "Bad Luck! Your General Manager character has died and must be replaced with a new one."
+    },
+    {
+      num: 14,
+      type: "tiered",
+      a: 'Agents can activate "On a failure" effects on Anomaly skills at any time without rolling or generating Chaos.',
+      b: 'As in 14a, plus: Each time an "On a failure" effect is activated in this way, 3 Chaos is removed from the pool.',
+      c: 'As in 14b, plus: each time an "On a success" or "On a failure" effect is activated as the result of a roll, the opposite effect is activated as well.'
+    },
+    {
+      num: 15,
+      type: "remove",
+      delta: -5,
+      text: "Loose End Located! Agency employees remove 5 Loose Ends."
+    },
+    {
+      num: 16,
+      type: "tiered",
+      a: "A bitter chill in the air.",
+      b: "Snow is forming on the ground and falling, upward, to the clouds.",
+      c: 'A great bird made of ice and snow, an Anomaly with the Focus "resentment of the challenges of Winter," takes up residence at the highest point in the region your Branch covers. Your region will experience unseasonable cold, wind, and deep snow until something is done about it.'
+    },
+    {
+      num: 17,
+      type: "tiered",
+      a: "For the duration of this mission, people are often approached by or found in proximity of animals with traits they idealize.",
+      b: "As in 17a, plus: Animals will speak to people in languages the people understand. (They are still animals.)",
+      c: "The world has shifted overnight. For the duration of this mission, there are no humans or humanoid characters. Everyone in the world is a talking animal instead. (People do not remember an alternative to being talking animals.)"
+    },
+    {
+      num: 18,
+      type: "remove",
+      delta: -6,
+      text: "Loose End Located! Agency employees remove 6 Loose Ends."
+    },
+    {
+      num: 19,
+      type: "tiered",
+      a: "One previously captured or neutralized Anomaly is recreated as a Hollow, an unstable version of the original Anomaly that will become permanent if it can kill an Agent and absorb their Resonance. The Hollow assists the Target on this mission.",
+      b: "Two previously captured or neutralized Anomalies are recreated as Hollows, unstable versions of themselves that will become stable if they devour an Agent. The Hollows assist the Target on this mission.",
+      c: "Three previously captured or neutralized Anomalies are recreated as Hollows, unstable versions of themselves that will become stable if they devour an Agent. The Hollows assist the Target on this mission."
+    },
+    {
+      num: 20,
+      type: "single",
+      delta: 3,
+      text: "Knowledge spreads. Add 3 Loose Ends."
+    }
+  ];
+
   return {
     QUALITIES,
     QUALITY_DESCRIPTIONS,
@@ -1799,6 +1990,8 @@ window.TA_DATA = (function () {
     WLB_TRACKS,
     GENERAL_ONBOARDING,
     CONNECTION_RULES,
-    CONNECTION_BONUSES
+    CONNECTION_BONUSES,
+    UNRAVELING_TIERS,
+    WEATHER_EVENTS
   };
 })();
