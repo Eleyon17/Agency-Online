@@ -160,29 +160,8 @@
     </div>
 
     <div class="nav-drawer-scroll">
-      <div class="nav-drawer-group-label" id="navAccountGroupLabel">Account &amp; Games</div>
       <nav class="nav-drawer-list" role="tablist" aria-label="Dossier Sections">
-        <button type="button" class="drawer-nav-btn" id="navBtnCharacters" data-tab="characters" role="tab" aria-selected="false">
-          <span class="drawer-badge drawer-badge--ink">ID</span>
-          <span class="drawer-btn-copy">
-            <strong>My Characters</strong>
-            <span>Create &amp; switch character sheets</span>
-          </span>
-          <span class="drawer-count-pill drawer-count-pill--ink" id="tabCharCount">0</span>
-        </button>
-
-        <button type="button" class="drawer-nav-btn" id="navBtnGames" data-tab="games" role="tab" aria-selected="false">
-          <span class="drawer-badge drawer-badge--gm">GM</span>
-          <span class="drawer-btn-copy">
-            <strong id="navGamesTitle">Games</strong>
-            <span id="navGamesSub">Join a game with an invite code</span>
-          </span>
-          <span class="drawer-count-pill drawer-count-pill--ink" id="tabGameCount">0</span>
-        </button>
-
         <div class="drawer-character-nav" id="drawerCharacterNav">
-          <div class="nav-drawer-group-label" style="margin-top:10px">Current Character</div>
-
           <div class="drawer-nav-group">
             <button type="button" class="drawer-nav-btn" data-tab="sheet" role="tab" aria-selected="false">
               <span class="drawer-badge drawer-badge--ink">DOC</span>
@@ -207,6 +186,9 @@
               <button type="button" class="drawer-sublink" data-sheet-jump="requisitions">
                 <span class="subdot subdot--c"></span>Requisitions &amp; Tracks
               </button>
+              <button type="button" class="drawer-sublink" data-sheet-jump="notes">
+                <span class="subdot subdot--ink"></span>Onboarding &amp; Notes
+              </button>
             </div>
           </div>
 
@@ -218,15 +200,34 @@
             </span>
             <span class="drawer-count-pill" id="tabPlaywallCount">0</span>
           </button>
-
-          <button type="button" class="drawer-nav-btn" data-tab="notes" role="tab" aria-selected="false">
-            <span class="drawer-badge drawer-badge--ink">HR</span>
-            <span class="drawer-btn-copy">
-              <strong>Onboarding &amp; Notes</strong>
-              <span>Questionnaires &amp; mission notes</span>
-            </span>
-          </button>
         </div>
+
+        <button type="button" class="drawer-nav-btn" data-tab="references" role="tab" aria-selected="false">
+          <span class="drawer-badge drawer-badge--ink">REF</span>
+          <span class="drawer-btn-copy">
+            <strong>References</strong>
+            <span>Rolling, QAs, Harm, Retrieval &amp; Anomalies</span>
+          </span>
+        </button>
+
+        <div class="nav-drawer-group-label" id="navAccountGroupLabel" style="margin-top:10px">Account &amp; Games</div>
+        <button type="button" class="drawer-nav-btn" id="navBtnCharacters" data-tab="characters" role="tab" aria-selected="false">
+          <span class="drawer-badge drawer-badge--ink">ID</span>
+          <span class="drawer-btn-copy">
+            <strong>My Characters</strong>
+            <span>Create &amp; switch character sheets</span>
+          </span>
+          <span class="drawer-count-pill drawer-count-pill--ink" id="tabCharCount">0</span>
+        </button>
+
+        <button type="button" class="drawer-nav-btn" id="navBtnGames" data-tab="games" role="tab" aria-selected="false">
+          <span class="drawer-badge drawer-badge--gm">GM</span>
+          <span class="drawer-btn-copy">
+            <strong id="navGamesTitle">Games</strong>
+            <span id="navGamesSub">Join a game with an invite code</span>
+          </span>
+          <span class="drawer-count-pill drawer-count-pill--ink" id="tabGameCount">0</span>
+        </button>
       </nav>
     </div>
 
@@ -519,6 +520,9 @@
         </button>
         <button type="button" class="sheet-jump-pill sheet-jump-pill--c" data-sheet-jump="requisitions">
           C · Requisitions &amp; Tracks
+        </button>
+        <button type="button" class="sheet-jump-pill sheet-jump-pill--ink" data-sheet-jump="notes">
+          Onboarding &amp; Notes
         </button>
       </div>
 
@@ -894,44 +898,9 @@
         <div class="custom-tracks-list" id="customTracksList"></div>
         <div class="custom-tallies-grid" id="customTalliesGrid"></div>
       </div>
-    </section>
 
-    <!-- ====================================================================
-         TAB: PLAYWALLED DOCUMENTS (PER-CHARACTER UNLOCKS)
-         ==================================================================== -->
-    <section class="tab-panel" id="tab-playwall" data-panel="playwall">
-      <div class="paper-sheet">
-        <div class="subpage-header">
-          <div>
-            <h2 class="page-big-title">Playwalled Documents</h2>
-            <p class="subpage-sub">Classified pages unlocked by this agent's tracks, Be Known boxes, or GM codes.</p>
-          </div>
-          <div class="subpage-right">
-            <div class="networked-pill">
-              <span>Unlocked</span>
-              <strong id="playwallUnlockedTotal">0</strong>
-            </div>
-          </div>
-        </div>
-
-        <div class="playwall-toolbar no-print">
-          <div class="pw-unlock-form">
-            <label for="playwallCodeInput" class="toolbar-label">Unlock Code:</label>
-            <input type="text" id="playwallCodeInput" class="pw-code-input" placeholder="e.g. A1, J2, W6" maxlength="6" />
-            <button type="button" class="btn btn--primary btn--sm" id="btnUnlockCode">Unlock</button>
-          </div>
-          <div class="pw-filter-bar" id="playwallFilterBar"></div>
-        </div>
-
-        <div id="playwallDocsContainer" class="pw-docs-list"></div>
-      </div>
-    </section>
-
-    <!-- ====================================================================
-         TAB: ONBOARDING & NOTES
-         ==================================================================== -->
-    <section class="tab-panel" id="tab-notes" data-panel="notes">
-      <div class="paper-sheet">
+      <!-- SECTION 6: ONBOARDING & NOTES -->
+      <div class="paper-sheet sheet-section" id="sheet-sec-notes">
         <div class="subpage-header">
           <div>
             <h2 class="page-big-title">Onboarding &amp; Notes</h2>
@@ -992,6 +961,207 @@
             <h3>Mission &amp; Campaign Notes</h3>
           </div>
           <textarea id="fieldNotes" class="lined-notes" rows="10" placeholder="Record mission briefings, Loose Ends, Chaos events, Playwalled notes, and coworker suspicions..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         TAB: PLAYWALLED DOCUMENTS (PER-CHARACTER UNLOCKS)
+         ==================================================================== -->
+    <section class="tab-panel" id="tab-playwall" data-panel="playwall">
+      <div class="paper-sheet">
+        <div class="subpage-header">
+          <div>
+            <h2 class="page-big-title">Playwalled Documents</h2>
+            <p class="subpage-sub">Classified pages unlocked by this agent's tracks, Be Known boxes, or GM codes.</p>
+          </div>
+          <div class="subpage-right">
+            <div class="networked-pill">
+              <span>Unlocked</span>
+              <strong id="playwallUnlockedTotal">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="playwall-toolbar no-print">
+          <div class="pw-unlock-form">
+            <label for="playwallCodeInput" class="toolbar-label">Unlock Code:</label>
+            <input type="text" id="playwallCodeInput" class="pw-code-input" placeholder="e.g. A1, J2, W6" maxlength="6" />
+            <button type="button" class="btn btn--primary btn--sm" id="btnUnlockCode">Unlock</button>
+          </div>
+          <div class="pw-filter-bar" id="playwallFilterBar"></div>
+        </div>
+
+        <div id="playwallDocsContainer" class="pw-docs-list"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         TAB: REFERENCES (FIELD MANUAL QUICK REFERENCE)
+         ==================================================================== -->
+    <section class="tab-panel" id="tab-references" data-panel="references">
+      <div class="paper-sheet">
+        <div class="subpage-header">
+          <div>
+            <h2 class="page-big-title">Agency Field References</h2>
+            <p class="subpage-sub">Quick rules reference for rolling, Quality Assurances, Burnout, Ask The Agency, Harm, Life Insurance, and Anomaly Retrieval.</p>
+          </div>
+        </div>
+
+        <div class="ref-grid">
+          <!-- 1. ROLLING QUICK REFERENCE -->
+          <article class="ref-card ref-card--wide ref-card--red">
+            <div class="ref-card-head">
+              <h3>Rolling Quick Reference &amp; Triscendence</h3>
+              <span class="ref-pill ref-pill--red">Roll 6d4</span>
+            </div>
+            <div class="ref-chart-wrap">
+              <img src="/rolling_quick_reference.jpg" alt="Rolling Quick Reference: Roll 6d4, Quantify Your Success, Triscendence, and Roll Modifiers" class="ref-chart-img" />
+            </div>
+          </article>
+
+          <!-- 2. QUALITY ASSURANCES & BURNOUT -->
+          <article class="ref-card ref-card--red">
+            <div class="ref-card-head">
+              <h3>Quality Assurances &amp; Burnout</h3>
+              <span class="ref-pill ref-pill--red">QA &amp; Chaos</span>
+            </div>
+            <p>To ensure you are acting in accordance with expectations, the <strong>Agency</strong> provides a set of maximum <strong>Quality Assurances (QAs)</strong> based on your Competency. After reviewing any roll, spend any number of QAs to physically adjust the same number of dice to a different face.</p>
+            <p><strong>You're always one QA away from a 3</strong> — which means you're one QA away from success! All QAs recharge fully and automatically in between missions.</p>
+            <div class="ref-callout ref-callout--c" style="margin-top:10px">
+              <h4>Burnout</h4>
+              <p>When one of your Qualities has <strong>no Quality Assurances remaining</strong> (including if it never had any at all), you have <strong>Burnout</strong> in that Quality. Burnout "burns" one die showing a <strong>3</strong>, reducing your chance of success and adding <strong>1 Chaos</strong> to every roll. There is no limit on the amount of Burnout you can experience at one time.</p>
+            </div>
+          </article>
+
+          <!-- 3. ASK THE AGENCY -->
+          <article class="ref-card ref-card--red">
+            <div class="ref-card-head">
+              <h3>Ask The Agency!</h3>
+              <span class="ref-pill ref-pill--red">Reality Alteration</span>
+            </div>
+            <p>At any time, you may <strong>Ask The Agency</strong> to subtly alter the recent past so something happens (no matter how implausible). Reality Alteration Requests require four things, in order:</p>
+            <ol class="ref-ol">
+              <li><strong>A stated effect you want to occur</strong> (e.g., a traffic jam slows an escape, or a garbage truck catches someone falling).</li>
+              <li><strong>A series of mundane events (the Causality Chain)</strong> that occurred to cause the effect.</li>
+              <li><strong>A relevant professional Quality</strong> you are embodying or enhancing with this change (e.g. Empathy for emotions, Subtlety for a distraction, Attentiveness to reveal something).</li>
+              <li><strong>A successful roll of at least one 3</strong> (roll 6d4 referencing the chosen Quality for Burnout and QAs).</li>
+            </ol>
+          </article>
+
+          <!-- 4. HARM -->
+          <article class="ref-card ref-card--red">
+            <div class="ref-card-head">
+              <h3>Harm</h3>
+              <span class="ref-pill ref-pill--red">Damage &amp; Loose Ends</span>
+            </div>
+            <p>Damage that could cause serious injury or death is called <strong>Harm</strong>. Injuries less than death are not necessary to calculate. When Harm dealt increases beyond 1, its extremity lines up with the number of <strong>Loose Ends</strong> likely to arise if witnessed.</p>
+            <div class="ref-harm-list">
+              <div><strong>1 Harm:</strong> Enough force to kill an average human (bullet, sword, great fall). Might seem mundane.</div>
+              <div><strong>2 Harm:</strong> Organs teleported outside, spontaneous fire in the brain. Clear mark of the Anomalous.</div>
+              <div><strong>3 Harm:</strong> Body contorted into a perfect spiral, halo of darkness whispering a name best left unspoken.</div>
+              <div><strong>4+ Harm:</strong> Worse.</div>
+            </div>
+          </article>
+
+          <!-- 5. LIFE INSURANCE POLICY -->
+          <article class="ref-card ref-card--red">
+            <div class="ref-card-head">
+              <h3>Life Insurance Policy</h3>
+              <span class="ref-pill ref-pill--red">Benefits 1–3</span>
+            </div>
+            <div class="ref-subgrid" style="grid-template-columns:1fr;gap:8px">
+              <div class="ref-mini-box">
+                <h5>Benefit 1 — Spend 1 QA per Harm</h5>
+                <p>When Harmed, automatically spend <strong>1 Quality Assurance per point of Harm</strong> (any Quality) to ignore the effects. Onlookers still see it happen (creating Loose Ends), so remove any blades or bullets before the mission ends.</p>
+              </div>
+              <div class="ref-mini-box">
+                <h5>Benefit 2 — Resurrection (-5 Commendations)</h5>
+                <p>If you receive Harm with no QAs remaining (or decline Benefit 1), you are <strong>dead</strong> and resurrected in your Branch's Break Room for <strong>-5 Commendations</strong>. Dropping below 0 puts you in <strong>Commendation Debt</strong> (and the <em>Shoelace Initiative</em>) until you reach 0 or more.</p>
+              </div>
+              <div class="ref-mini-box">
+                <h5>Benefit 3 — Final Stipend</h5>
+                <p>If resurrecting an Agent is no longer cost-effective, the Triangle Agency provides your loved ones with a small stipend and a non-disclosure agreement.</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- 6. ANOMALY RETRIEVAL EQUIPMENT & OUTCOMES -->
+          <article class="ref-card ref-card--wide ref-card--blue">
+            <div class="ref-card-head">
+              <h3>Anomaly Retrieval Equipment &amp; Outcomes</h3>
+              <span class="ref-pill ref-pill--blue">Standard Issue</span>
+            </div>
+            <div class="ref-two-col">
+              <div>
+                <div class="ref-mini-box" style="margin-bottom:8px">
+                  <h5>The Normal Briefcase</h5>
+                  <p>Capable of capturing and safely holding an <strong>Anomaly</strong> of any size once it is exhausted, calmed, or willing. Capturing an Anomaly typically requires identifying its <strong>Focus</strong>.</p>
+                </div>
+                <div class="ref-mini-box" style="margin-bottom:8px">
+                  <h5>The Ripple Gun</h5>
+                  <p>The only device known to directly disrupt Anomalous Resonance. Aimed at an unobstructed target Anomaly, it expends its single charge to neutralize it permanently. Discharging it for any other purpose earns <strong>3 Demerits</strong>. Built-in safety prevents discharging at Resonants.</p>
+                </div>
+                <p class="muted" style="font-size:12px"><strong>What's a Requisition?</strong> Any item created through Anomalous research, purchasable after your first mission for easier Field Work.</p>
+              </div>
+              <div>
+                <h4>The 3 Recognized Mission Outcomes</h4>
+                <div class="ref-subgrid" style="grid-template-columns:1fr;gap:8px">
+                  <div class="ref-mini-box">
+                    <h5 class="ref-ok">Captured (+3 Commendations)</h5>
+                    <p>Delivered via Normal Briefcase (or other method) directly to the Vault. All Agents receive <strong>3 Commendations</strong>.</p>
+                  </div>
+                  <div class="ref-mini-box">
+                    <h5>Neutralized (0 Commendations / Demerits)</h5>
+                    <p>Destroyed with the Ripple Gun (or other method). Regrettable, but sometimes necessary.</p>
+                  </div>
+                  <div class="ref-mini-box">
+                    <h5 class="ref-fail">Escaped (3 Demerits)</h5>
+                    <p>Neither captured nor neutralized. All Agents receive <strong>3 Demerits</strong>; escaped Anomalies become suspicious, harder to capture, and prone to revenge.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 7. COMPONENTS & CAPTURING ANOMALIES -->
+          <article class="ref-card ref-card--blue">
+            <div class="ref-card-head">
+              <h3>Components &amp; Capturing Anomalies</h3>
+              <span class="ref-pill ref-pill--blue">Focus &amp; Domain</span>
+            </div>
+            <p><strong>Focus:</strong> The thought it was born from (a feeling + a subject, e.g. <em>"disgust for sewage"</em> or <em>"love of this old tree"</em>). Anomalies aggressively pursue replicating their Focus in mundane minds.</p>
+            <p><strong>Domain:</strong> Its place of power, typically where it broke into Reality and where its Focus is most powerfully felt.</p>
+            <h4 style="margin-top:10px">Calming an Anomaly for Capture</h4>
+            <ul class="ref-list">
+              <li><strong>Satisfying its Focus temporarily</strong> (leading to contentment)</li>
+              <li><strong>Convincing it that its actions are counterproductive</strong> (leading to confusion)</li>
+              <li><strong>Removing the source of its Focus</strong> (leading to despair)</li>
+            </ul>
+            <p class="muted" style="font-size:12px;margin-top:6px">Alternate method: exhausting its energy with a large amount of physical force.</p>
+          </article>
+
+          <!-- 8. THREATS IN THE FIELD -->
+          <article class="ref-card ref-card--gold">
+            <div class="ref-card-head">
+              <h3>Threats in the Field</h3>
+              <span class="ref-pill ref-pill--gold">Chaos &amp; Loose Ends</span>
+            </div>
+            <div class="ref-subgrid" style="grid-template-columns:1fr;gap:8px">
+              <div class="ref-mini-box">
+                <h5>Chaos</h5>
+                <p>Anomalous energy added to the universe from your team's actions, tracked by the GM in the <strong>Chaos Pool</strong> and spent on <strong>Chaos Effects</strong>. Unused Chaos disappears at the end of each mission.</p>
+              </div>
+              <div class="ref-mini-box">
+                <h5>Minor Anomalies</h5>
+                <p>Unreal beings without a Domain or Focus, recruited by stronger Anomalies using Chaos. Destroy them on sight with abilities, requisitions, or physical force.</p>
+              </div>
+              <div class="ref-mini-box">
+                <h5>Loose Ends</h5>
+                <p>Mundane minds with sensory evidence of the Anomalous. Convince them everything is normal or ensure they cannot spread evidence. Accumulated Loose Ends increase starting Chaos on future missions.</p>
+              </div>
+            </div>
+          </article>
         </div>
       </div>
     </section>

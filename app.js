@@ -813,10 +813,10 @@
     builder: "A.R.C. Creation",
     sheet: "Player Sheet",
     playwall: "Playwalled Documents",
-    notes: "Onboarding & Notes"
+    references: "References"
   };
 
-  const SHEET_SUBSECTIONS = new Set(["overview", "wlb", "abilities", "relationships", "requisitions"]);
+  const SHEET_SUBSECTIONS = new Set(["overview", "wlb", "abilities", "relationships", "requisitions", "notes"]);
   let cbRefAccordionOpen = false;
 
   function openNavDrawer() {
@@ -6285,6 +6285,25 @@
             lastSyncedSnapshot = JSON.parse(JSON.stringify(loaded));
             updateDrawerAccountUi();
             renderAll();
+          }
+        } catch (e) {
+          // ignore transient poll error
+        }
+      } else if (activeCharacterId && !inspectedCharacterId && !dirtyPendingSync && !saveInFlight) {
+        const activeEl = document.activeElement;
+        if (activeEl && ["INPUT", "TEXTAREA", "SELECT"].includes(activeEl.tagName)) return;
+        try {
+          const res = await apiFetch(`/api/characters/${encodeURIComponent(activeCharacterId)}`);
+          const ch = res.character;
+          if (!activeCharacterMeta || ch.version !== activeCharacterMeta.version) {
+            activeCharacterMeta = ch;
+            const loaded = deepMerge(createDefaultState(), ch.state || {});
+            state = loaded;
+            lastSyncedSnapshot = JSON.parse(JSON.stringify(loaded));
+            setSyncBadge("Synced");
+            updateDrawerAccountUi();
+            renderAll();
+            showToast("Sheet updated by GM.");
           }
         } catch (e) {
           // ignore transient poll error

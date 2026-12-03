@@ -5335,7 +5335,219 @@ body.is-drawer-open .fab-menu-btn {
 .ta-rich-tooltip .tip-bonus { color: var(--blue); }
 .ta-rich-tooltip .tip-fail { color: var(--red); }
 
+/* References Tab */
+.ref-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ref-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--ink);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 2px 10px rgba(20, 14, 34, 0.04);
+}
+
+.ref-card--red { border-top-color: var(--red); }
+.ref-card--blue { border-top-color: var(--blue); }
+.ref-card--gold { border-top-color: var(--yellow); }
+.ref-card--ink { border-top-color: var(--ink); }
+
+.ref-card--wide {
+  grid-column: 1 / -1;
+}
+
+.ref-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line-soft);
+  padding-bottom: 8px;
+}
+
+.ref-card-head h3 {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.ref-card--red .ref-card-head h3 { color: var(--red); }
+.ref-card--blue .ref-card-head h3 { color: var(--blue); }
+.ref-card--gold .ref-card-head h3 { color: var(--yellow-dark); }
+
+.ref-pill {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.ref-pill--red {
+  background: var(--red-tint);
+  border-color: rgba(200, 30, 43, 0.28);
+  color: var(--red);
+}
+
+.ref-pill--blue {
+  background: var(--blue-tint);
+  border-color: rgba(25, 75, 156, 0.28);
+  color: var(--blue);
+}
+
+.ref-pill--gold {
+  background: var(--yellow-tint);
+  border-color: rgba(185, 125, 6, 0.32);
+  color: var(--yellow-dark);
+}
+
+.ref-chart-wrap {
+  display: flex;
+  justify-content: center;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ref-chart-img {
+  display: block;
+  width: 100%;
+  max-width: 980px;
+  height: auto;
+  border-radius: 8px;
+}
+
+.ref-lead {
+  margin-bottom: 8px;
+}
+
+.ref-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ref-subgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.ref-mini-box {
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+
+.ref-mini-box h5 {
+  font-size: 13px;
+  font-weight: 800;
+  margin-bottom: 4px;
+  color: var(--ink);
+}
+
+.ref-mini-box p {
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.ref-callout {
+  border-radius: 9px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+}
+
+.ref-callout--c {
+  border-left: 4px solid var(--red);
+  background: var(--red-tint);
+}
+
+.ref-callout--a {
+  border-left: 4px solid var(--blue);
+  background: var(--blue-tint);
+}
+
+.ref-callout h4 {
+  font-size: 13.5px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.ref-list,
+.ref-ol {
+  margin: 4px 0 0 18px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ref-harm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+
+.ref-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-top: 6px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ref-table th,
+.ref-table td {
+  border: 1px solid var(--line);
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.ref-table th {
+  background: var(--ink);
+  color: #fff;
+  font-weight: 800;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ref-table tbody tr:nth-child(even) {
+  background: var(--surface-subtle);
+}
+
+.ref-ok { color: var(--blue); font-weight: 800; }
+.ref-fail { color: var(--red); font-weight: 800; }
+
 @media (max-width: 960px) {
+  .ref-grid,
+  .ref-two-col,
+  .ref-subgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .gm-console-grid,
   .gm-dash-grid,
   .gm-dash-fields,

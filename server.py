@@ -37,6 +37,7 @@ SAFE_STATIC_FILES = {
     "playwall_s_z.js",
     "app.js",
     "urgency_cage.jpg",
+    "rolling_quick_reference.jpg",
     "manifest.webmanifest",
     "sw.js",
 }
