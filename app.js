@@ -7153,11 +7153,13 @@
   function applyRedThrees(rootEl) {
     if (!rootEl) return;
     const skipTags = new Set(["SCRIPT", "STYLE", "INPUT", "TEXTAREA", "SELECT", "OPTION", "SVG"]);
+    const skipClosest =
+      "svg, .num-three, .assessment-panel, .status-progress, .qa-row, .ability-quality-pill, .ability-qa-count, .conn-track-wrap, .custom-tracks-list, .custom-tallies-grid, .wlb-box, .table-opt-btn, .gm-chaos-bar, .unr-stat-pill, .unr-we-num";
     const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         if (!node.nodeValue || node.nodeValue.indexOf("3") === -1) return NodeFilter.FILTER_REJECT;
         const p = node.parentElement;
-        if (!p || skipTags.has(p.tagName) || p.closest("svg, .num-three")) return NodeFilter.FILTER_REJECT;
+        if (!p || skipTags.has(p.tagName) || p.closest(skipClosest)) return NodeFilter.FILTER_REJECT;
         return /\b3(?=(?:s|rd)?\b)/.test(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       }
     });
