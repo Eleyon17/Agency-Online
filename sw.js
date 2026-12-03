@@ -1,4 +1,4 @@
-const CACHE_NAME = "ta-agency-shell-v1";
+const CACHE_NAME = "ta-agency-shell-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -10,6 +10,7 @@ const APP_SHELL = [
   "/playwall_s_z.js",
   "/app.js",
   "/urgency_cage.jpg",
+  "/rolling_quick_reference.jpg",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png"

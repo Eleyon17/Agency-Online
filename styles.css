@@ -531,36 +531,38 @@ body.is-drawer-open .fab-menu-btn {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 9px 10px;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 4px;
   border-radius: 10px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid var(--line-soft);
+  background: #ffffff;
   text-align: left;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease;
+  box-shadow: 0 1px 3px rgba(20, 14, 34, 0.04);
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .drawer-nav-btn:hover {
   background: var(--surface-subtle);
-  border-color: var(--line-soft);
+  border-color: var(--line);
 }
 
 .drawer-nav-btn.is-active {
-  background: #f5f3fa;
-  border-color: var(--line);
-  box-shadow: inset 3px 0 0 var(--red);
+  background: var(--red-tint);
+  border-color: var(--red);
+  box-shadow: inset 4px 0 0 var(--red);
 }
 
 .drawer-badge {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   color: #fff;
   flex-shrink: 0;
@@ -569,19 +571,20 @@ body.is-drawer-open .fab-menu-btn {
 .drawer-badge--arc { background: linear-gradient(135deg, var(--blue), var(--red)); }
 .drawer-badge--ink { background: var(--ink); }
 .drawer-badge--gm { background: var(--red); }
-.drawer-badge--pw { background: linear-gradient(135deg, var(--ink), var(--red)); }
+.drawer-badge--ref { background: #b45309; }
+.drawer-badge--pw { background: var(--blue); }
 
 .drawer-btn-copy {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .drawer-btn-copy strong {
   font-family: var(--font-display);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 800;
   color: var(--ink);
   line-height: 1.2;
