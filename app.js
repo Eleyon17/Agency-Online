@@ -867,7 +867,9 @@
 
   function setPrintPreview(entering) {
     closeNavDrawer();
-    if (entering) renderPrintDossier();
+    if (entering && activeTab !== "sheet") {
+      switchTab("sheet");
+    }
     document.body.classList.toggle("is-print-preview", entering);
     const previewBar = document.getElementById("printPreviewBar");
     if (previewBar) previewBar.hidden = !entering;
@@ -881,27 +883,28 @@
   }
 
   function isArcCreationComplete() {
-    const hasClosest = state.closestRelIndex === 0 || state.closestRelIndex === 1 || state.closestRelIndex === 2;
-    return Boolean(
-      state.anomalyId &&
-        DATA.ANOMALIES[state.anomalyId] &&
-        state.realityId &&
-        DATA.REALITIES[state.realityId] &&
-        state.competencyId &&
-        DATA.COMPETENCIES[state.competencyId] &&
-        hasClosest &&
-        getAssessmentAnsweredCount() === 3
-    );
+    return getArcMissingSteps().length === 0;
   }
 
   function getArcMissingSteps() {
     const missing = [];
-    if (!state.anomalyId || !DATA.ANOMALIES[state.anomalyId]) missing.push("Anomaly");
-    if (!state.realityId || !DATA.REALITIES[state.realityId]) missing.push("Reality");
-    if (!state.competencyId || !DATA.COMPETENCIES[state.competencyId]) missing.push("Competency");
+    const a = getAnomaly();
+    const r = getReality();
+    const c = getCompetency();
+    if (!a) missing.push("Anomaly");
+    if (a && a.detailTable && !(state.anomalyDetail || "").trim()) missing.push(a.detailTable.title);
+    if (!r) missing.push("Reality");
+    if (r && r.detailTable && !(state.realityDetail || "").trim()) missing.push(r.detailTable.title);
+    if (!c) missing.push("Competency");
+    if (c && c.detailTable && !(state.competencyDetail || "").trim()) missing.push(c.detailTable.title);
     const hasClosest = state.closestRelIndex === 0 || state.closestRelIndex === 1 || state.closestRelIndex === 2;
-    if (!hasClosest) missing.push("Closest Relationship (6)");
-    if (getAssessmentAnsweredCount() < 3) missing.push("1·2·3 Self-Assessment (9/9 QA)");
+    if (!hasClosest) missing.push("Closest Relationship");
+    const rels = state.relationships || [];
+    const relFieldsDone =
+      rels.length >= 3 &&
+      [0, 1, 2].every((i) => rels[i] && (rels[i].name || "").trim() && (rels[i].playedBy || "").trim());
+    if (!relFieldsDone) missing.push("All 3 Relationship Names & Played By");
+    if (getAssessmentAnsweredCount() < 3) missing.push("1·2·3 Self-Assessment");
     return missing;
   }
 
@@ -1007,41 +1010,6 @@
 
     document.querySelectorAll("[data-jump]").forEach((el) => {
       el.addEventListener("click", () => switchTab(el.dataset.jump));
-    });
-
-    // Export JSON
-    document.getElementById("btnExport").addEventListener("click", () => {
-      closeNavDrawer();
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      const safeName = (state.name || "triangle-agent").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      a.href = url;
-      a.download = `${safeName}-sheet.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast("Exported Agent Dossier JSON");
-    });
-
-    // Import JSON into active character
-    document.getElementById("importFile").addEventListener("change", (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(reader.result);
-          state = deepMerge(createDefaultState(), parsed);
-          saveState();
-          renderAll();
-          closeNavDrawer();
-          showToast("Imported Agent Dossier!");
-        } catch (err) {
-          showToast("Invalid JSON dossier file.");
-        }
-      };
-      reader.readAsText(file);
-      e.target.value = "";
     });
 
     // Unified Print / Print Preview
@@ -1334,7 +1302,15 @@
     }
     if (!silent) {
       saveState();
-      renderAll();
+      document.querySelectorAll("#anomalyGrid [data-pick-anomaly]").forEach((btn) => {
+        btn.classList.toggle("is-selected", btn.dataset.pickAnomaly === state.anomalyId);
+      });
+      renderStatusAndTopbar();
+      renderAnomalyPreview();
+      if (activeTab !== "builder") {
+        renderPage1();
+        renderAbilities();
+      }
       showToast(`Anomaly selected: ${DATA.ANOMALIES[id].name}`);
     }
   }
@@ -1356,8 +1332,16 @@
     }
     if (!silent) {
       saveState();
-      renderAll();
-      showToast(`Reality selected: ${DATA.REALITIES[id].name} — pick your Closest Relationship!`);
+      document.querySelectorAll("#realityGrid [data-pick-reality]").forEach((btn) => {
+        btn.classList.toggle("is-selected", btn.dataset.pickReality === state.realityId);
+      });
+      renderStatusAndTopbar();
+      renderRealityPreview();
+      if (activeTab !== "builder") {
+        renderPage1();
+        renderRelationships();
+      }
+      showToast(`Reality selected: ${DATA.REALITIES[id].name} — star your Closest Relationship!`);
     }
   }
 
@@ -1381,10 +1365,30 @@
     }
     saveState();
     renderStatusAndTopbar();
-    renderRealityPreview();
+    // Update star buttons in place on builder to avoid flashing the drawer
+    const rPreview = document.getElementById("realityPreview");
+    if (rPreview && rPreview.querySelector("[data-builder-closest]")) {
+      rPreview.querySelectorAll(".matrix-anchor-card").forEach((card, i) => {
+        card.classList.toggle("is-closest", i === idx);
+      });
+      rPreview.querySelectorAll("[data-builder-closest]").forEach((btn) => {
+        const isMatch = parseInt(btn.dataset.builderClosest, 10) === idx;
+        btn.classList.toggle("is-closest", isMatch);
+        btn.textContent = isMatch ? "★" : "☆";
+        btn.setAttribute("aria-pressed", String(isMatch));
+      });
+      const panel = rPreview.querySelector(".closest-matrix-panel");
+      if (panel) panel.classList.remove("needs-selection");
+      const reqBadge = rPreview.querySelector(".closest-required-badge");
+      if (reqBadge) {
+        reqBadge.className = "closest-done-badge";
+        reqBadge.textContent = "✓ Closest Starred";
+      }
+    } else {
+      renderRealityPreview();
+    }
     renderRelationships();
-    renderPrintDossier();
-    showToast("Closest Relationship set to 6 Connection (others set to 3)!");
+    showToast("Closest Relationship starred!");
   }
 
   function getBonusById(id) {
@@ -1420,7 +1424,16 @@
     }
     if (!silent) {
       saveState();
-      renderAll();
+      document.querySelectorAll("#competencyGrid [data-pick-competency]").forEach((btn) => {
+        btn.classList.toggle("is-selected", btn.dataset.pickCompetency === state.competencyId);
+      });
+      renderStatusAndTopbar();
+      renderCompetencyPreview();
+      if (activeTab !== "builder") {
+        renderPage1();
+        renderQualityAssurances();
+        renderRequisitions();
+      }
       showToast(`Competency selected: ${DATA.COMPETENCIES[id].fullName} — choose 1, 2, 3 Self-Assessment!`);
     }
   }
@@ -1434,7 +1447,33 @@
     });
     saveState();
     renderStatusAndTopbar();
-    renderCompetencyPreview();
+    // Update assessment buttons & summary in place without flashing the whole Competency preview
+    const cPreview = document.getElementById("competencyPreview");
+    if (cPreview && cPreview.querySelector("[data-assess-q]")) {
+      cPreview.querySelectorAll(`[data-assess-q="${qIdx}"]`).forEach((btn) => {
+        btn.classList.toggle("is-chosen", parseInt(btn.dataset.assessOpt, 10) === optIdx);
+      });
+      const c = getCompetency();
+      const bar = cPreview.querySelector(".assessment-summary-bar");
+      if (c && bar) {
+        const qaTotals = computeAssessmentQA();
+        const chosenBadges = Object.entries(qaTotals)
+          .filter(([, val]) => val > 0)
+          .map(([q, val]) => `<span class="qa-summary-pill" data-tip-quality="${escapeHtml(q)}">+${val} ${escapeHtml(q)}</span>`)
+          .join("");
+        const totalAssigned = getAssessmentAnsweredCount() * 3;
+        bar.innerHTML = `
+          <div class="qa-pill-list">
+            ${chosenBadges || '<span class="muted">Select one option for questions 1, 2, and 3 above to assign your 9 starting Quality Assurances.</span>'}
+          </div>
+          <strong style="color:${totalAssigned === 9 ? "var(--red)" : "var(--ink-muted)"};font-family:var(--font-mono)">
+            ${totalAssigned} / 9 Starting QA Assigned
+          </strong>
+        `;
+      }
+    } else {
+      renderCompetencyPreview();
+    }
     renderQualityAssurances();
     renderAbilities();
     if (!document.getElementById("assessmentModal").hidden) {
@@ -1586,7 +1625,7 @@
       <div class="detail-table-picker">
         <div class="detail-table-head">
           <div>
-            <strong>${escapeHtml(table.title)}</strong>
+            <strong>${escapeHtml(table.title)} <span style="color:var(--red);font-size:11px">(Required)</span></strong>
             <div class="muted" style="font-size:12px">${escapeHtml(table.prompt)}</div>
           </div>
         </div>
@@ -1598,24 +1637,30 @@
 
   function bindDetailTableEvents(container, table, stateKey) {
     if (!table) return;
+    const inp = container.querySelector(`[data-detail-input="${stateKey}"]`);
     container.querySelectorAll(`[data-detail-key="${stateKey}"]`).forEach((btn) => {
       btn.addEventListener("click", () => {
         state[stateKey] = btn.dataset.detailVal;
         saveState();
-        renderBuilder();
+        container.querySelectorAll(`[data-detail-key="${stateKey}"]`).forEach((b) => {
+          b.classList.toggle("is-active", b.dataset.detailVal === state[stateKey]);
+        });
+        if (inp) inp.value = state[stateKey];
+        renderStatusAndTopbar();
         renderPage1();
         renderAbilities();
-        renderPrintDossier();
       });
     });
-    const inp = container.querySelector(`[data-detail-input="${stateKey}"]`);
     if (inp) {
       inp.addEventListener("input", () => {
         state[stateKey] = inp.value;
         saveState();
+        container.querySelectorAll(`[data-detail-key="${stateKey}"]`).forEach((b) => {
+          b.classList.toggle("is-active", b.dataset.detailVal === state[stateKey]);
+        });
+        renderStatusAndTopbar();
         renderPage1();
         renderAbilities();
-        renderPrintDossier();
       });
     }
   }
@@ -1658,6 +1703,7 @@
       </div>
     `;
     bindDetailTableEvents(wrap, a.detailTable, "anomalyDetail");
+    applyRedThrees(wrap);
   }
 
   function buildBonusSelectHtml(rel, idx, scopeAttr) {
@@ -1703,8 +1749,8 @@
             </div>
             <div class="matrix-anchor-examples">Examples: ${escapeHtml(m.examples)}</div>
             <div class="matrix-anchor-inputs">
-              <input type="text" class="matrix-input" data-builder-rel="${idx}" data-field="name" value="${escapeHtml(rel.name)}" placeholder="Relationship Name" />
-              <input type="text" class="matrix-input" data-builder-rel="${idx}" data-field="playedBy" value="${escapeHtml(rel.playedBy)}" placeholder="Played by (another player)" />
+              <input type="text" class="matrix-input" data-builder-rel="${idx}" data-field="name" value="${escapeHtml(rel.name)}" placeholder="Relationship Name (Required)" required />
+              <input type="text" class="matrix-input" data-builder-rel="${idx}" data-field="playedBy" value="${escapeHtml(rel.playedBy)}" placeholder="Played by (Required)" required />
             </div>
           </div>
         `;
@@ -1752,6 +1798,7 @@
     `;
 
     bindDetailTableEvents(wrap, r.detailTable, "realityDetail");
+    applyRedThrees(wrap);
 
     wrap.querySelectorAll("[data-builder-closest]").forEach((btn) => {
       btn.addEventListener("click", () => setClosestRelationship(parseInt(btn.dataset.builderClosest, 10)));
@@ -1880,6 +1927,7 @@
     `;
 
     bindDetailTableEvents(wrap, c.detailTable, "competencyDetail");
+    applyRedThrees(wrap);
 
     wrap.querySelectorAll("[data-assess-q]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -4257,31 +4305,9 @@
     const networkedCount = state.relationships.filter((rel) => rel.connection >= 9).length;
     document.getElementById("networkedCount").textContent = networkedCount;
 
-    // Prominent Closest Relationship CTA Banner
+    // Closest Relationship is chosen in A.R.C. Creation, not on the Player Sheet
     const closestBanner = document.getElementById("closestWarningBanner");
-    const hasClosest = state.closestRelIndex === 0 || state.closestRelIndex === 1 || state.closestRelIndex === 2;
-    if (!hasClosest && state.relationships.length >= 3) {
-      closestBanner.hidden = false;
-      const quickBtns = [0, 1, 2]
-        .map((i) => {
-          const relName = state.relationships[i].name.trim();
-          const label = relName ? `Anchor ${i + 1}: ${relName}` : `Anchor ${i + 1}`;
-          return `<button type="button" class="btn btn--outline-yellow btn--sm" data-banner-closest="${i}">★ ${escapeHtml(label)} (Set 6)</button>`;
-        })
-        .join("");
-      closestBanner.innerHTML = `
-        <div class="closest-cta-copy">
-          <strong>Choose Your Closest Relationship!</strong>
-          <p>Give the Relationship you're closest to <strong>6 Connection</strong>, and the other two <strong>3 Connection</strong>.</p>
-        </div>
-        <div class="closest-cta-actions">${quickBtns}</div>
-      `;
-      closestBanner.querySelectorAll("[data-banner-closest]").forEach((btn) => {
-        btn.addEventListener("click", () => setClosestRelationship(parseInt(btn.dataset.bannerClosest, 10)));
-      });
-    } else {
-      closestBanner.hidden = true;
-    }
+    if (closestBanner) closestBanner.hidden = true;
 
     const grid = document.getElementById("relationshipsGrid");
     grid.innerHTML = state.relationships
@@ -4335,13 +4361,7 @@
               <div class="conn-track-wrap">
                 <div class="conn-quick-row">
                   <span class="rel-label">Connection: ${rel.connection}${isNetworked ? " (Networked!)" : ""}</span>
-                  ${
-                    idx < 3
-                      ? `<button type="button" class="btn-closest no-print ${isClosest ? "is-closest" : ""}" data-rel-closest="${idx}">
-                          ${isClosest ? "★ Closest (6 Connection)" : "☆ Set as Closest (6)"}
-                        </button>`
-                      : ""
-                  }
+                  ${isClosest ? `<span class="bonus-pill" style="background:var(--yellow-dark);color:#fff">★ Closest</span>` : ""}
                 </div>
                 <div class="conn-nodes">${nodesHtml}</div>
                 <div class="conn-networked-tag">NETWORKED ▲</div>
@@ -5711,6 +5731,70 @@
     }
   }
 
+  function createDefaultMission(index = 1, src = null) {
+    const s = src && typeof src === "object" ? src : {};
+    const num = (v, fallback = 0) => {
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) && n >= 0 ? n : fallback;
+    };
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    return {
+      id: typeof s.id === "string" && s.id ? s.id : `mis_${Date.now().toString(36)}_${index}`,
+      name: typeof s.name === "string" && s.name.trim() ? s.name : `Mission ${index}`,
+      chaosPool: num(s.chaosPool, 0),
+      caseTitle: typeof s.caseTitle === "string" ? s.caseTitle : "",
+      missionPhase: typeof s.missionPhase === "string" ? s.missionPhase : "Morning Briefing",
+      anomalyAlias: typeof s.anomalyAlias === "string" ? s.anomalyAlias : "",
+      anomalyFocus: typeof s.anomalyFocus === "string" ? s.anomalyFocus : "",
+      anomalyDomain: typeof s.anomalyDomain === "string" ? s.anomalyDomain : "",
+      anomalyTell: typeof s.anomalyTell === "string" ? s.anomalyTell : "",
+      anomalyImpulse: typeof s.anomalyImpulse === "string" ? s.anomalyImpulse : "",
+      anomalyHistory: typeof s.anomalyHistory === "string" ? s.anomalyHistory : "",
+      anomalyAppearance: typeof s.anomalyAppearance === "string" ? s.anomalyAppearance : "",
+      anomalySituation: typeof s.anomalySituation === "string" ? s.anomalySituation : "",
+      anomalyBehavior: typeof s.anomalyBehavior === "string" ? s.anomalyBehavior : "",
+      morningMeetings: typeof s.morningMeetings === "string" ? s.morningMeetings : "",
+      missionBriefing: typeof s.missionBriefing === "string" ? s.missionBriefing : "",
+      chaosEffects: arr(s.chaosEffects).map((ce) => ({
+        cost: (ce && ce.cost) || "",
+        name: (ce && ce.name) || "",
+        effect: (ce && ce.effect) || "",
+        introduced: Boolean(ce && ce.introduced)
+      })),
+      specialRuleCost: typeof s.specialRuleCost === "string" ? s.specialRuleCost : "",
+      specialRuleText: typeof s.specialRuleText === "string" ? s.specialRuleText : "",
+      vaultRequisitions: arr(s.vaultRequisitions).map((vr) => ({
+        name: (vr && vr.name) || "",
+        cost: (vr && vr.cost) || "",
+        effect: (vr && vr.effect) || ""
+      })),
+      missionAbilities: arr(s.missionAbilities).map((ma) => ({
+        name: (ma && ma.name) || "",
+        triggerQuality: (ma && ma.triggerQuality) || "",
+        success: (ma && ma.success) || "",
+        bonus: (ma && ma.bonus) || "",
+        failure: (ma && ma.failure) || ""
+      })),
+      primaryObjective: typeof s.primaryObjective === "string" ? s.primaryObjective : "",
+      optionalObjectives: arr(s.optionalObjectives).map((o) => ({
+        text: (o && o.text) || "",
+        reward: (o && o.reward) || "",
+        done: Boolean(o && o.done)
+      })),
+      locationsNpcs: arr(s.locationsNpcs).map((x) => ({
+        name: (x && x.name) || "",
+        role: (x && x.role) || "",
+        notes: (x && x.notes) || ""
+      })),
+      prepNotes: typeof s.prepNotes === "string" ? s.prepNotes : ""
+    };
+  }
+
+  function getActiveGmMission(dash = gmDashboardState) {
+    if (!dash || !Array.isArray(dash.missions) || !dash.missions.length) return null;
+    return dash.missions.find((m) => m.id === dash.activeMissionId) || dash.missions[0];
+  }
+
   function normalizeGmDashboard(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const num = (v, fallback = 0) => {
@@ -5724,66 +5808,71 @@
       const s = parseInt(rawWeather[k], 10);
       if (Number.isFinite(s) && s >= 0 && s <= 3) weatherStages[String(k)] = s;
     });
+
+    let missions = [];
+    if (Array.isArray(src.missions) && src.missions.length) {
+      missions = src.missions.map((m, idx) => createDefaultMission(idx + 1, m));
+    } else {
+      // Migrate legacy single-mission dashboard fields into Mission 1
+      missions = [createDefaultMission(1, src)];
+    }
+
+    const activeMissionId =
+      typeof src.activeMissionId === "string" && missions.some((m) => m.id === src.activeMissionId)
+        ? src.activeMissionId
+        : missions[0].id;
+
     return {
-      chaosPool: num(src.chaosPool, 0),
+      // Game-level persistent trackers (shared across all Missions in this Game)
       branchLooseEnds: num(src.branchLooseEnds, 0),
       weatherStages,
-      caseTitle: typeof src.caseTitle === "string" ? src.caseTitle : "",
-      missionPhase: typeof src.missionPhase === "string" ? src.missionPhase : "Morning Briefing",
-      anomalyAlias: typeof src.anomalyAlias === "string" ? src.anomalyAlias : "",
-      anomalyFocus: typeof src.anomalyFocus === "string" ? src.anomalyFocus : "",
-      anomalyDomain: typeof src.anomalyDomain === "string" ? src.anomalyDomain : "",
-      anomalyTell: typeof src.anomalyTell === "string" ? src.anomalyTell : "",
-      anomalyImpulse: typeof src.anomalyImpulse === "string" ? src.anomalyImpulse : "",
-      anomalyHistory: typeof src.anomalyHistory === "string" ? src.anomalyHistory : "",
-      anomalyAppearance: typeof src.anomalyAppearance === "string" ? src.anomalyAppearance : "",
-      anomalySituation: typeof src.anomalySituation === "string" ? src.anomalySituation : "",
-      anomalyBehavior: typeof src.anomalyBehavior === "string" ? src.anomalyBehavior : "",
-      morningMeetings: typeof src.morningMeetings === "string" ? src.morningMeetings : "",
-      missionBriefing: typeof src.missionBriefing === "string" ? src.missionBriefing : "",
-      chaosEffects: arr(src.chaosEffects).map((ce) => ({
-        cost: (ce && ce.cost) || "",
-        name: (ce && ce.name) || "",
-        effect: (ce && ce.effect) || "",
-        introduced: Boolean(ce && ce.introduced)
-      })),
-      specialRuleCost: typeof src.specialRuleCost === "string" ? src.specialRuleCost : "",
-      specialRuleText: typeof src.specialRuleText === "string" ? src.specialRuleText : "",
-      vaultRequisitions: arr(src.vaultRequisitions).map((vr) => ({
-        name: (vr && vr.name) || "",
-        cost: (vr && vr.cost) || "",
-        effect: (vr && vr.effect) || ""
-      })),
-      missionAbilities: arr(src.missionAbilities).map((ma) => ({
-        name: (ma && ma.name) || "",
-        triggerQuality: (ma && ma.triggerQuality) || "",
-        success: (ma && ma.success) || "",
-        bonus: (ma && ma.bonus) || "",
-        failure: (ma && ma.failure) || ""
-      })),
-      focuses: arr(src.focuses).map((f) => ({
-        title: (f && f.title) || "",
-        status: (f && f.status) || "Active",
-        detail: (f && f.detail) || ""
-      })),
       looseEnds: arr(src.looseEnds).map((l) => ({
         title: (l && l.title) || "",
         detail: (l && l.detail) || "",
         resolved: Boolean(l && l.resolved)
       })),
-      primaryObjective: typeof src.primaryObjective === "string" ? src.primaryObjective : "",
-      optionalObjectives: arr(src.optionalObjectives).map((o) => ({
-        text: (o && o.text) || "",
-        reward: (o && o.reward) || "",
-        done: Boolean(o && o.done)
-      })),
-      locationsNpcs: arr(src.locationsNpcs).map((x) => ({
-        name: (x && x.name) || "",
-        role: (x && x.role) || "",
-        notes: (x && x.notes) || ""
-      })),
-      prepNotes: typeof src.prepNotes === "string" ? src.prepNotes : ""
+      // Per-mission workspaces
+      missions,
+      activeMissionId
     };
+  }
+
+  async function grantMissionRewardToAgent(charId, kind, item) {
+    if (!charId) return showToast("Select a player character first.");
+    try {
+      const res = await apiFetch(`/api/characters/${encodeURIComponent(charId)}`);
+      const ch = res.character;
+      const nextState = deepMerge(createDefaultState(), ch.state || {});
+      if (kind === "requisition") {
+        nextState.requisitions = Array.isArray(nextState.requisitions) ? nextState.requisitions : [];
+        nextState.requisitions.push({
+          name: (item.name || "Mission Requisition").trim(),
+          code: item.cost ? `Cost: ${item.cost}` : "Mission",
+          effect: (item.effect || "").trim()
+        });
+      } else if (kind === "ability") {
+        nextState.extraAbilities = Array.isArray(nextState.extraAbilities) ? nextState.extraAbilities : [];
+        const tq = (item.triggerQuality || "").trim();
+        const foundQual = DATA.QUALITIES.find((q) => tq.toLowerCase().includes(q.toLowerCase())) || DATA.QUALITIES[0];
+        nextState.extraAbilities.push({
+          name: (item.name || "Mission Ability").trim(),
+          trigger: tq,
+          quality: foundQual,
+          success: (item.success || "").trim(),
+          bonusCondition: "On every third 3",
+          bonus: (item.bonus || "").trim(),
+          failure: (item.failure || "").trim()
+        });
+      }
+      await apiFetch(`/api/characters/${encodeURIComponent(charId)}`, {
+        method: "PUT",
+        body: JSON.stringify({ state: nextState })
+      });
+      if (activeGameId) await loadGameDetail(activeGameId, { silent: true });
+      showToast(`Granted "${item.name || kind}" to ${ch.name || "Agent"}!`);
+    } catch (e) {
+      showToast(e.message || "Could not grant reward to agent.");
+    }
   }
 
   function setDashboardSyncText(text) {
@@ -5965,6 +6054,12 @@
     const container = document.getElementById("gmDashboardContainer");
     if (!container || !gmDashboardState) return;
     const d = gmDashboardState;
+    const m = getActiveGmMission(d);
+    if (!m) return;
+    const roster = (activeGamePayload && activeGamePayload.roster) || [];
+    const rosterOptionsHtml = roster.length
+      ? roster.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name || "Unnamed Agent")}</option>`).join("")
+      : `<option value="">No players in game</option>`;
     const phases = ["Morning Briefing", "Investigation", "Containment", "Aftermath", "Off-Clock"];
     const tab = gmDashActiveTab || "live";
     const showAll = tab === "all";
@@ -5984,14 +6079,14 @@
           <div class="gm-dash-card-head">
             <div>
               <h4>Chaos Effects &amp; Special Rule</h4>
-              <span class="gm-dash-head-sub">Track Anomaly Chaos spends and click Spend to deduct directly from the Chaos Pool</span>
+              <span class="gm-dash-head-sub">Track this Mission's Anomaly Chaos spends and click Spend to deduct directly from the Chaos Pool</span>
             </div>
             <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddChaosEffect">+ Add Chaos Effect</button>
           </div>
           <div class="gm-dash-list">
             ${
-              d.chaosEffects.length
-                ? d.chaosEffects
+              m.chaosEffects.length
+                ? m.chaosEffects
                     .map((ce, idx) => {
                       const costNum = parseInt(ce.cost, 10);
                       const canSpend = Number.isFinite(costNum) && costNum > 0;
@@ -6024,22 +6119,22 @@
             <div class="gm-dash-fields-2">
               <label class="gm-dash-field">
                 <span>Chaos Gain / Trigger</span>
-                <input type="text" data-dash-field="specialRuleCost" value="${escapeHtml(d.specialRuleCost)}" placeholder="e.g. +5 Chaos" />
+                <input type="text" data-dash-field="specialRuleCost" value="${escapeHtml(m.specialRuleCost)}" placeholder="e.g. +5 Chaos" />
               </label>
               <label class="gm-dash-field">
                 <span>Special Rule Description</span>
-                <input type="text" data-dash-field="specialRuleText" value="${escapeHtml(d.specialRuleText)}" placeholder="e.g. Singing or playing music gives the Anomaly 5 Chaos" />
+                <input type="text" data-dash-field="specialRuleText" value="${escapeHtml(m.specialRuleText)}" placeholder="e.g. Singing or playing music gives the Anomaly 5 Chaos" />
               </label>
             </div>
           </div>
         </section>
 
-        <!-- LOOSE ENDS -->
+        <!-- LOOSE ENDS (PERSISTENT ACROSS GAME) -->
         <section class="gm-dash-card gm-dash-card--wide gm-dash-card--r">
           <div class="gm-dash-card-head">
             <div>
-              <h4>Loose Ends &amp; Fallout</h4>
-              <span class="gm-dash-head-sub">Track individual witnesses/leaks here; manage total Branch Loose Ends &amp; Weather Events in Pre-Investigation &amp; Prep</span>
+              <h4>Loose Ends &amp; Fallout <span class="ref-pill ref-pill--gold" style="margin-left:6px">GAME-WIDE</span></h4>
+              <span class="gm-dash-head-sub">Persists across all Missions in this Game; manage Branch Loose Ends &amp; Weather Events in Pre-Investigation &amp; Prep</span>
             </div>
             <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddLooseEnd">+ Add Loose End</button>
           </div>
@@ -6076,13 +6171,13 @@
           </div>
           <label class="gm-dash-field">
             <span>Primary Mission Objective</span>
-            <textarea rows="2" data-dash-field="primaryObjective" placeholder="Core stabilization goal assigned by the Agency...">${escapeHtml(d.primaryObjective)}</textarea>
+            <textarea rows="2" data-dash-field="primaryObjective" placeholder="Core stabilization goal assigned by the Agency...">${escapeHtml(m.primaryObjective)}</textarea>
           </label>
           <div class="gm-dash-subhead">Optional Objectives</div>
           <div class="gm-dash-loc-grid">
             ${
-              d.optionalObjectives.length
-                ? d.optionalObjectives
+              m.optionalObjectives.length
+                ? m.optionalObjectives
                     .map(
                       (o, idx) => `
                   <div class="gm-dash-item ${o.done ? "is-resolved" : ""}">
@@ -6112,44 +6207,44 @@
           <div class="gm-dash-card-head">
             <div>
               <h4>Anomaly Profile</h4>
-              <span class="gm-dash-head-sub">Core identity, Focus, Domain, Impulse, History, Appearance, and Current Situation</span>
+              <span class="gm-dash-head-sub">Individual Anomaly tracker for this Mission</span>
             </div>
             <span class="ref-pill ref-pill--blue">ANOMALY DOSSIER</span>
           </div>
           <div class="gm-dash-fields-2">
             <label class="gm-dash-field">
               <span>Anomaly Alias</span>
-              <input type="text" data-dash-field="anomalyAlias" value="${escapeHtml(d.anomalyAlias)}" placeholder="Cover name / Designation" />
+              <input type="text" data-dash-field="anomalyAlias" value="${escapeHtml(m.anomalyAlias)}" placeholder="Cover name / Designation" />
             </label>
             <label class="gm-dash-field">
               <span>Focus</span>
-              <input type="text" data-dash-field="anomalyFocus" value="${escapeHtml(d.anomalyFocus)}" placeholder="Core thought & feeling driving the Anomaly" />
+              <input type="text" data-dash-field="anomalyFocus" value="${escapeHtml(m.anomalyFocus)}" placeholder="Core thought & feeling driving the Anomaly" />
             </label>
             <label class="gm-dash-field">
               <span>Domain</span>
-              <input type="text" data-dash-field="anomalyDomain" value="${escapeHtml(d.anomalyDomain)}" placeholder="Location, medium, or place of power" />
+              <input type="text" data-dash-field="anomalyDomain" value="${escapeHtml(m.anomalyDomain)}" placeholder="Location, medium, or place of power" />
             </label>
             <label class="gm-dash-field">
               <span>Impulse</span>
-              <input type="text" data-dash-field="anomalyImpulse" value="${escapeHtml(d.anomalyImpulse)}" placeholder="What it aggressively pursues" />
+              <input type="text" data-dash-field="anomalyImpulse" value="${escapeHtml(m.anomalyImpulse)}" placeholder="What it aggressively pursues" />
             </label>
           </div>
           <div class="gm-dash-fields-2" style="margin-top:8px">
             <label class="gm-dash-field">
               <span>History</span>
-              <textarea rows="4" data-dash-field="anomalyHistory" placeholder="Backstory of the neighborhood, host, or incident...">${escapeHtml(d.anomalyHistory)}</textarea>
+              <textarea rows="4" data-dash-field="anomalyHistory" placeholder="Backstory of the neighborhood, host, or incident...">${escapeHtml(m.anomalyHistory)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Appearance</span>
-              <textarea rows="4" data-dash-field="anomalyAppearance" placeholder="Physical form, visual cues, and movement...">${escapeHtml(d.anomalyAppearance)}</textarea>
+              <textarea rows="4" data-dash-field="anomalyAppearance" placeholder="Physical form, visual cues, and movement...">${escapeHtml(m.anomalyAppearance)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Current Situation</span>
-              <textarea rows="4" data-dash-field="anomalySituation" placeholder="Recent escalations, victims, or active Minor Anomalies...">${escapeHtml(d.anomalySituation)}</textarea>
+              <textarea rows="4" data-dash-field="anomalySituation" placeholder="Recent escalations, victims, or active Minor Anomalies...">${escapeHtml(m.anomalySituation)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Signature Tell &amp; Behavior Notes</span>
-              <textarea rows="4" data-dash-field="anomalyBehavior" placeholder="Observable tells, reactions, and how it behaves...">${escapeHtml(d.anomalyBehavior)}</textarea>
+              <textarea rows="4" data-dash-field="anomalyBehavior" placeholder="Observable tells, reactions, and how it behaves...">${escapeHtml(m.anomalyBehavior)}</textarea>
             </label>
           </div>
         </section>
@@ -6232,11 +6327,11 @@
           <div class="gm-dash-fields-2">
             <label class="gm-dash-field">
               <span>Morning Meetings (Hooks &amp; Omens)</span>
-              <textarea rows="6" data-dash-field="morningMeetings" placeholder="• A Relationship canceled plans...&#10;• An Agent's TV muted...">${escapeHtml(d.morningMeetings)}</textarea>
+              <textarea rows="6" data-dash-field="morningMeetings" placeholder="• A Relationship canceled plans...&#10;• An Agent's TV muted...">${escapeHtml(m.morningMeetings)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Mission Briefing</span>
-              <textarea rows="6" data-dash-field="missionBriefing" placeholder="Official Agency briefing read to the Field Team...">${escapeHtml(d.missionBriefing)}</textarea>
+              <textarea rows="6" data-dash-field="missionBriefing" placeholder="Official Agency briefing read to the Field Team...">${escapeHtml(m.missionBriefing)}</textarea>
             </label>
           </div>
         </section>
@@ -6324,8 +6419,8 @@
           </div>
           <div class="gm-dash-loc-grid">
             ${
-              d.locationsNpcs.length
-                ? d.locationsNpcs
+              m.locationsNpcs.length
+                ? m.locationsNpcs
                     .map(
                       (x, idx) => `
                   <div class="gm-dash-item">
@@ -6344,7 +6439,7 @@
           </div>
           <label class="gm-dash-field" style="margin-top:10px">
             <span>Session Prep &amp; GM Scratchpad</span>
-            <textarea rows="4" data-dash-field="prepNotes" placeholder="Opening scene, twists, Reality Trigger reminders, end-of-mission notes...">${escapeHtml(d.prepNotes)}</textarea>
+            <textarea rows="4" data-dash-field="prepNotes" placeholder="Opening scene, twists, Reality Trigger reminders, end-of-mission notes...">${escapeHtml(m.prepNotes)}</textarea>
           </label>
         </section>
       </div>
@@ -6356,14 +6451,14 @@
           <div class="gm-dash-card-head">
             <div>
               <h4>Vault Requisitions</h4>
-              <span class="gm-dash-head-sub">Agency-issued mission rewards</span>
+              <span class="gm-dash-head-sub">Agency-issued mission rewards — grant directly to a player sheet</span>
             </div>
             <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddVaultReq">+ Add Requisition</button>
           </div>
           <div class="gm-dash-list">
             ${
-              d.vaultRequisitions.length
-                ? d.vaultRequisitions
+              m.vaultRequisitions.length
+                ? m.vaultRequisitions
                     .map(
                       (vr, idx) => `
                   <div class="gm-dash-item gm-dash-item--c">
@@ -6373,6 +6468,10 @@
                       <button type="button" class="card-remove-btn" data-dash-remove="vaultRequisitions" data-idx="${idx}" title="Remove">×</button>
                     </div>
                     <textarea rows="3" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="effect" placeholder="How the requisition works, limitations, and Agency dashboard access...">${escapeHtml(vr.effect)}</textarea>
+                    <div class="gm-grant-row">
+                      <select class="quick-select" data-grant-select="requisition-${idx}" aria-label="Choose agent to grant requisition">${rosterOptionsHtml}</select>
+                      <button type="button" class="btn btn--sm btn--outline-red" data-grant-kind="requisition" data-grant-idx="${idx}" ${roster.length ? "" : "disabled"}>+ Grant to Agent</button>
+                    </div>
                   </div>
                 `
                     )
@@ -6386,14 +6485,14 @@
           <div class="gm-dash-card-head">
             <div>
               <h4>Anomaly Abilities</h4>
-              <span class="gm-dash-head-sub">Unlockable Anomaly powers</span>
+              <span class="gm-dash-head-sub">Unlockable Anomaly powers — grant directly to a player sheet</span>
             </div>
             <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddAbility">+ Add Ability</button>
           </div>
           <div class="gm-dash-list">
             ${
-              d.missionAbilities.length
-                ? d.missionAbilities
+              m.missionAbilities.length
+                ? m.missionAbilities
                     .map(
                       (ma, idx) => `
                   <div class="gm-dash-item gm-dash-item--a">
@@ -6414,6 +6513,10 @@
                       <span style="color:var(--red)">✕ On a failure</span>
                       <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="failure" placeholder="Failure consequence...">${escapeHtml(ma.failure)}</textarea>
                     </label>
+                    <div class="gm-grant-row">
+                      <select class="quick-select" data-grant-select="ability-${idx}" aria-label="Choose agent to grant ability">${rosterOptionsHtml}</select>
+                      <button type="button" class="btn btn--sm btn--outline-blue" data-grant-kind="ability" data-grant-idx="${idx}" ${roster.length ? "" : "disabled"}>+ Grant to Agent</button>
+                    </div>
                   </div>
                 `
                     )
@@ -6426,23 +6529,42 @@
     `;
 
     container.innerHTML = `
+      <!-- MISSION SWITCHER BAR -->
+      <div class="gm-mission-bar">
+        <div class="gm-mission-pills" role="tablist" aria-label="Game Missions">
+          ${d.missions
+            .map(
+              (mis, i) => `
+            <button type="button" class="gm-mission-pill ${mis.id === m.id ? "is-active" : ""}" data-select-mission="${escapeHtml(mis.id)}">
+              <span>${escapeHtml(mis.caseTitle.trim() || mis.name || `Mission ${i + 1}`)}</span>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+        <div class="gm-mission-actions">
+          <button type="button" class="btn btn--sm btn--outline-blue" id="btnAddMission">+ New Mission</button>
+          ${d.missions.length > 1 ? `<button type="button" class="btn btn--sm btn--danger-ghost" id="btnDeleteMission">Delete Mission</button>` : ""}
+        </div>
+      </div>
+
       <!-- ALWAYS-VISIBLE GM COMMAND STRIP -->
       <div class="gm-cmd-strip">
         <div class="gm-cmd-meta">
           <label class="gm-dash-field">
             <span>Case / Mission Title</span>
-            <input type="text" data-dash-field="caseTitle" value="${escapeHtml(d.caseTitle)}" placeholder="e.g. Case #408: Caddy Corner" />
+            <input type="text" data-dash-field="caseTitle" value="${escapeHtml(m.caseTitle)}" placeholder="e.g. Case #408: Caddy Corner" />
           </label>
           <label class="gm-dash-field">
             <span>Mission Phase</span>
             <select data-dash-field="missionPhase">
-              ${phases.map((p) => `<option value="${escapeHtml(p)}" ${d.missionPhase === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+              ${phases.map((p) => `<option value="${escapeHtml(p)}" ${m.missionPhase === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
             </select>
           </label>
         </div>
         <div class="gm-chaos-bar gm-chaos-bar--compact">
           <div class="gm-chaos-head-row">
-            <span class="gm-dash-lbl" style="margin-bottom:0">Chaos Pool</span>
+            <span class="gm-dash-lbl" style="margin-bottom:0">Mission Chaos Pool</span>
             <div class="gm-cmd-pills">
               <span class="ref-pill ref-pill--red">Branch LE: ${branchLE}</span>
               <span class="ref-pill ref-pill--gold">${openLooseEnds} Logged</span>
@@ -6450,7 +6572,7 @@
           </div>
           <div class="gm-chaos-controls">
             <button type="button" class="btn btn--sm btn--ghost" id="btnChaosDec">−1</button>
-            <input type="number" min="0" max="999" id="dashChaosInput" class="gm-chaos-num" value="${d.chaosPool}" />
+            <input type="number" min="0" max="999" id="dashChaosInput" class="gm-chaos-num" value="${m.chaosPool}" />
             <button type="button" class="btn btn--sm btn--outline-red" id="btnChaosInc">+1</button>
             <button type="button" class="btn btn--sm btn--outline-red" id="btnChaosPlus3">+3</button>
             <button type="button" class="btn btn--sm btn--ghost" id="btnChaosReset">Reset 0</button>
@@ -6461,7 +6583,7 @@
       <!-- GM DASHBOARD SUB-TAB BAR -->
       <div class="gm-dash-tabs" role="tablist" aria-label="GM Dashboard Sections">
         <button type="button" class="gm-dash-tab gm-dash-tab--c ${tab === "live" ? "is-active" : ""}" data-gm-dash-tab="live">
-          Live Session <span class="gm-tab-count">${d.chaosEffects.length + openLooseEnds}</span>
+          Live Session <span class="gm-tab-count">${m.chaosEffects.length + openLooseEnds}</span>
         </button>
         <button type="button" class="gm-dash-tab gm-dash-tab--a ${tab === "anomaly" ? "is-active" : ""}" data-gm-dash-tab="anomaly">
           Anomaly Profile
@@ -6470,7 +6592,7 @@
           Pre-Investigation &amp; Prep
         </button>
         <button type="button" class="gm-dash-tab gm-dash-tab--c ${tab === "rewards" ? "is-active" : ""}" data-gm-dash-tab="rewards">
-          Rewards &amp; Unlocks <span class="gm-tab-count">${d.vaultRequisitions.length + d.missionAbilities.length}</span>
+          Rewards &amp; Unlocks <span class="gm-tab-count">${m.vaultRequisitions.length + m.missionAbilities.length}</span>
         </button>
         <button type="button" class="gm-dash-tab ${tab === "all" ? "is-active" : ""}" data-gm-dash-tab="all" style="margin-left:auto">
           View All
@@ -6484,6 +6606,52 @@
         ${showAll || tab === "rewards" ? rewardsSectionHtml : ""}
       </div>
     `;
+
+    // Bind Mission switcher & add/delete
+    container.querySelectorAll("[data-select-mission]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        gmDashboardState.activeMissionId = btn.dataset.selectMission;
+        renderGmDashboard();
+        scheduleGmDashboardSave(true);
+      });
+    });
+    const btnAddMis = document.getElementById("btnAddMission");
+    if (btnAddMis) {
+      btnAddMis.addEventListener("click", () => {
+        const nextNum = gmDashboardState.missions.length + 1;
+        const created = createDefaultMission(nextNum);
+        gmDashboardState.missions.push(created);
+        gmDashboardState.activeMissionId = created.id;
+        renderGmDashboard();
+        scheduleGmDashboardSave(true);
+        showToast(`Created ${created.name}.`);
+      });
+    }
+    const btnDelMis = document.getElementById("btnDeleteMission");
+    if (btnDelMis) {
+      btnDelMis.addEventListener("click", () => {
+        if (gmDashboardState.missions.length <= 1) return;
+        if (!confirm(`Delete "${m.caseTitle.trim() || m.name}"? Game-wide Loose Ends & Weather Events will remain.`)) return;
+        gmDashboardState.missions = gmDashboardState.missions.filter((x) => x.id !== m.id);
+        gmDashboardState.activeMissionId = gmDashboardState.missions[0].id;
+        renderGmDashboard();
+        scheduleGmDashboardSave(true);
+        showToast("Mission deleted.");
+      });
+    }
+
+    // Bind Grant to Agent buttons
+    container.querySelectorAll("[data-grant-kind]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const kind = btn.dataset.grantKind;
+        const idx = parseInt(btn.dataset.grantIdx, 10);
+        const sel = container.querySelector(`[data-grant-select="${kind}-${idx}"]`);
+        const charId = sel ? sel.value : "";
+        const item = kind === "requisition" ? m.vaultRequisitions[idx] : m.missionAbilities[idx];
+        if (!item) return;
+        await grantMissionRewardToAgent(charId, kind, item);
+      });
+    });
 
     // Bind Sub-Tab switches
     container.querySelectorAll("[data-gm-dash-tab]").forEach((btn) => {
@@ -6528,9 +6696,9 @@
       });
     });
 
-    // Bind Chaos Pool buttons
+    // Bind Chaos Pool buttons (per-mission)
     const setChaos = (nextVal) => {
-      gmDashboardState.chaosPool = Math.max(0, Math.min(999, nextVal));
+      m.chaosPool = Math.max(0, Math.min(999, nextVal));
       renderGmDashboard();
       scheduleGmDashboardSave(true);
     };
@@ -6538,8 +6706,8 @@
       btn.addEventListener("click", () => {
         const amt = parseInt(btn.dataset.spendChaos, 10) || 0;
         if (amt > 0) {
-          setChaos((gmDashboardState.chaosPool || 0) - amt);
-          showToast(`Spent ${amt} Chaos from Chaos Pool.`);
+          setChaos((m.chaosPool || 0) - amt);
+          showToast(`Spent ${amt} Chaos from Mission Chaos Pool.`);
         }
       });
     });
@@ -6547,7 +6715,7 @@
     if (chaosInput) {
       chaosInput.addEventListener("input", () => {
         const val = parseInt(chaosInput.value, 10);
-        gmDashboardState.chaosPool = Number.isFinite(val) && val >= 0 ? Math.min(999, val) : 0;
+        m.chaosPool = Number.isFinite(val) && val >= 0 ? Math.min(999, val) : 0;
         scheduleGmDashboardSave(false);
       });
     }
@@ -6555,9 +6723,9 @@
     const incBtn = document.getElementById("btnChaosInc");
     const plus3Btn = document.getElementById("btnChaosPlus3");
     const resetBtn = document.getElementById("btnChaosReset");
-    if (decBtn) decBtn.addEventListener("click", () => setChaos((gmDashboardState.chaosPool || 0) - 1));
-    if (incBtn) incBtn.addEventListener("click", () => setChaos((gmDashboardState.chaosPool || 0) + 1));
-    if (plus3Btn) plus3Btn.addEventListener("click", () => setChaos((gmDashboardState.chaosPool || 0) + 3));
+    if (decBtn) decBtn.addEventListener("click", () => setChaos((m.chaosPool || 0) - 1));
+    if (incBtn) incBtn.addEventListener("click", () => setChaos((m.chaosPool || 0) + 1));
+    if (plus3Btn) plus3Btn.addEventListener("click", () => setChaos((m.chaosPool || 0) + 3));
     if (resetBtn) resetBtn.addEventListener("click", () => setChaos(0));
 
     // Re-render Chaos Effects on cost blur so the Spend button updates immediately
@@ -6567,12 +6735,15 @@
       });
     });
 
+    // Helper: looseEnds belongs to the Game; all other arrays belong to the active Mission
+    const getListOwner = (key) => (key === "looseEnds" ? gmDashboardState : m);
+
     // Bind Add item buttons
     const bindAdd = (id, key, template) => {
       const btn = document.getElementById(id);
       if (!btn) return;
       btn.addEventListener("click", () => {
-        gmDashboardState[key].push({ ...template });
+        getListOwner(key)[key].push({ ...template });
         renderGmDashboard();
         scheduleGmDashboardSave(true);
       });
@@ -6581,15 +6752,18 @@
     bindAdd("btnDashAddChaosEffect", "chaosEffects", { cost: "", name: "", effect: "", introduced: false });
     bindAdd("btnDashAddVaultReq", "vaultRequisitions", { name: "", cost: "", effect: "" });
     bindAdd("btnDashAddAbility", "missionAbilities", { name: "", triggerQuality: "", success: "", bonus: "", failure: "" });
-    bindAdd("btnDashAddFocus", "focuses", { title: "", status: "Active", detail: "" });
     bindAdd("btnDashAddLooseEnd", "looseEnds", { title: "", detail: "", resolved: false });
     bindAdd("btnDashAddLoc", "locationsNpcs", { name: "", role: "", notes: "" });
 
-    // Bind scalar fields (mutate in place without wiping DOM focus)
+    // Bind scalar fields (mutate active mission in place without wiping DOM focus)
     container.querySelectorAll("[data-dash-field]").forEach((el) => {
       const evt = el.tagName === "SELECT" ? "change" : "input";
       el.addEventListener(evt, () => {
-        gmDashboardState[el.dataset.dashField] = el.value;
+        m[el.dataset.dashField] = el.value;
+        if (el.dataset.dashField === "caseTitle") {
+          const activePill = container.querySelector(`.gm-mission-pill[data-select-mission="${m.id}"] span`);
+          if (activePill) activePill.textContent = el.value.trim() || m.name;
+        }
         scheduleGmDashboardSave(evt === "change");
       });
     });
@@ -6599,7 +6773,7 @@
       const isCheck = el.type === "checkbox";
       const evt = isCheck || el.tagName === "SELECT" ? "change" : "input";
       el.addEventListener(evt, () => {
-        const list = gmDashboardState[el.dataset.dashArr];
+        const list = getListOwner(el.dataset.dashArr)[el.dataset.dashArr];
         const idx = parseInt(el.dataset.idx, 10);
         if (!list || !list[idx]) return;
         list[idx][el.dataset.key] = isCheck ? el.checked : el.value;
@@ -6615,7 +6789,7 @@
     // Bind remove buttons
     container.querySelectorAll("[data-dash-remove]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const list = gmDashboardState[btn.dataset.dashRemove];
+        const list = getListOwner(btn.dataset.dashRemove)[btn.dataset.dashRemove];
         const idx = parseInt(btn.dataset.idx, 10);
         if (list && idx >= 0 && idx < list.length) {
           list.splice(idx, 1);
@@ -6624,6 +6798,8 @@
         }
       });
     });
+
+    applyRedThrees(container);
   }
 
   function renderGmLogsList() {
@@ -6844,25 +7020,6 @@
     if (btnCreateChar) {
       btnCreateChar.addEventListener("click", () => createCharacterOnServer(null, "builder"));
     }
-    const importNewInput = document.getElementById("importNewCharFile");
-    if (importNewInput) {
-      importNewInput.addEventListener("change", (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = async () => {
-          try {
-            const parsed = JSON.parse(reader.result);
-            await createCharacterOnServer(parsed, "sheet");
-            showToast("Imported JSON into a new character!");
-          } catch (err) {
-            showToast("Invalid JSON dossier file.");
-          }
-        };
-        reader.readAsText(file);
-        e.target.value = "";
-      });
-    }
 
     // Player join game by code
     const btnJoinByCode = document.getElementById("btnJoinGameByCode");
@@ -6993,6 +7150,36 @@
     });
   }
 
+  function applyRedThrees(rootEl) {
+    if (!rootEl) return;
+    const skipTags = new Set(["SCRIPT", "STYLE", "INPUT", "TEXTAREA", "SELECT", "OPTION", "SVG"]);
+    const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || node.nodeValue.indexOf("3") === -1) return NodeFilter.FILTER_REJECT;
+        const p = node.parentElement;
+        if (!p || skipTags.has(p.tagName) || p.closest("svg, .num-three")) return NodeFilter.FILTER_REJECT;
+        return /\b3(?=(?:s|rd)?\b)/.test(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      }
+    });
+    const targets = [];
+    while (walker.nextNode()) targets.push(walker.currentNode);
+    targets.forEach((textNode) => {
+      const frag = document.createDocumentFragment();
+      const parts = textNode.nodeValue.split(/(\b3(?=(?:s|rd)?\b))/g);
+      parts.forEach((part) => {
+        if (part === "3") {
+          const span = document.createElement("span");
+          span.className = "num-three";
+          span.textContent = "3";
+          frag.appendChild(span);
+        } else if (part) {
+          frag.appendChild(document.createTextNode(part));
+        }
+      });
+      if (textNode.parentNode) textNode.parentNode.replaceChild(frag, textNode);
+    });
+  }
+
   function initRichTooltips() {
     let tipEl = document.getElementById("taRichTooltip");
     if (!tipEl) {
@@ -7000,11 +7187,12 @@
       tipEl.id = "taRichTooltip";
       tipEl.className = "ta-rich-tooltip";
       tipEl.setAttribute("role", "tooltip");
-      tipEl.hidden = true;
+      tipEl.setAttribute("aria-hidden", "true");
       document.body.appendChild(tipEl);
     }
 
     let currentTrigger = null;
+    let showTimer = null;
 
     const buildTooltipHtml = (el) => {
       if (el.dataset.tipQuality) {
@@ -7101,7 +7289,6 @@
 
     const positionTooltip = (anchor) => {
       const rect = anchor.getBoundingClientRect();
-      tipEl.hidden = false;
       const tipRect = tipEl.getBoundingClientRect();
       const pad = 12;
       let left = rect.left + rect.width / 2 - tipRect.width / 2;
@@ -7118,16 +7305,27 @@
     };
 
     const showFor = (el) => {
-      const html = buildTooltipHtml(el);
-      if (!html) return;
-      currentTrigger = el;
-      tipEl.innerHTML = html;
-      positionTooltip(el);
+      if (showTimer) clearTimeout(showTimer);
+      showTimer = setTimeout(() => {
+        const html = buildTooltipHtml(el);
+        if (!html) return;
+        currentTrigger = el;
+        tipEl.innerHTML = html;
+        applyRedThrees(tipEl);
+        positionTooltip(el);
+        tipEl.setAttribute("aria-hidden", "false");
+        tipEl.classList.add("is-visible");
+      }, 65);
     };
 
     const hide = () => {
+      if (showTimer) {
+        clearTimeout(showTimer);
+        showTimer = null;
+      }
       currentTrigger = null;
-      tipEl.hidden = true;
+      tipEl.classList.remove("is-visible");
+      tipEl.setAttribute("aria-hidden", "true");
     };
 
     const TIP_SELECTOR = "[data-tip-quality], [data-tip-ability], [data-tip-reality], [data-tip-comp]";
@@ -7186,6 +7384,9 @@
     renderRequisitions();
     renderNotes();
     renderPrintDossier();
+    applyRedThrees(document.getElementById("tab-builder"));
+    applyRedThrees(document.getElementById("tab-sheet"));
+    applyRedThrees(document.getElementById("tab-references"));
   }
 
   bootstrapApp();

@@ -1405,6 +1405,71 @@ body.is-drawer-open .fab-menu-btn {
 .gm-dash-item--a { border-left: 3px solid var(--blue); }
 .gm-dash-item--ce { border-left: 3px solid var(--blue); }
 
+.gm-mission-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.gm-mission-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gm-mission-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.gm-mission-pill:hover {
+  border-color: var(--ink);
+}
+
+.gm-mission-pill.is-active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.gm-mission-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gm-grant-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--line);
+}
+
+.gm-grant-row .quick-select {
+  flex: 1;
+  min-width: 140px;
+}
+
 /* The Unraveling: Branch Loose Ends & Weather Events (GM Only) */
 .unr-top-bar {
   display: flex;
@@ -5601,6 +5666,30 @@ body.is-drawer-open .fab-menu-btn {
   text-underline-offset: 3px;
 }
 
+.num-three {
+  color: var(--red);
+  font-weight: 800;
+}
+
+@keyframes arcDrawerFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.arc-detail-drawer .drawer-box {
+  animation: arcDrawerFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.arc-option-card {
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
 .ta-rich-tooltip {
   position: fixed;
   z-index: 9999;
@@ -5615,10 +5704,16 @@ body.is-drawer-open .fab-menu-btn {
   pointer-events: none;
   font-size: 12.5px;
   line-height: 1.45;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(5px);
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
 }
 
-.ta-rich-tooltip[hidden] {
-  display: none !important;
+.ta-rich-tooltip.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 .ta-rich-tooltip .tip-head {
@@ -6327,7 +6422,7 @@ body.is-drawer-open .fab-menu-btn {
 }
 
 @media screen {
-  body:not(.is-print-preview) .print-only {
+  .print-only {
     display: none !important;
   }
 
@@ -6335,30 +6430,29 @@ body.is-drawer-open .fab-menu-btn {
     background: #d8dce6;
   }
 
-  body.is-print-preview .workspace,
-  body.is-print-preview .sheet-subnav {
+  body.is-print-preview .no-print:not(#printPreviewBar),
+  body.is-print-preview .fab-menu-btn,
+  body.is-print-preview .sheet-subnav,
+  body.is-print-preview .sheet-toolbar,
+  body.is-print-preview .gm-inspect-bar,
+  body.is-print-preview .qa-max-controls,
+  body.is-print-preview .cnt-btn,
+  body.is-print-preview .card-remove-btn,
+  body.is-print-preview .section-actions {
     display: none !important;
   }
 
-  body.is-print-preview #printDossier.print-only {
-    display: flex !important;
-    flex-direction: column;
-    align-items: center;
-    gap: 24px;
-    padding: 18px 16px 48px;
+  body.is-print-preview .workspace {
+    display: block !important;
+    max-width: 8.8in;
+    margin: 0 auto;
+    padding: 18px 16px 48px !important;
   }
 
-  body.is-print-preview .psheet {
-    width: 8.5in;
-    min-height: 10.3in;
-    padding: 0.35in;
-    background: #fff;
-    box-shadow: 0 12px 36px rgba(25, 23, 36, 0.2);
+  body.is-print-preview #tab-sheet .paper-sheet {
+    box-shadow: 0 10px 30px rgba(25, 23, 36, 0.18);
     border-radius: 4px;
-    color: #251b37;
-    font-family: var(--font-body);
-    font-size: 9pt;
-    line-height: 1.35;
+    margin-bottom: 22px;
   }
 }
 
@@ -6380,32 +6474,49 @@ body.is-drawer-open .fab-menu-btn {
   }
 
   .no-print,
+  .print-only,
   .fab-menu-btn,
   .nav-drawer,
   .nav-drawer-backdrop,
   .gm-inspect-bar,
   .print-preview-bar,
   .sheet-subnav,
-  .workspace,
+  .sheet-toolbar,
+  .qa-max-controls,
+  .cnt-btn,
+  .card-remove-btn,
+  .section-actions,
   .modal-backdrop,
-  .toast {
+  .toast,
+  .ta-rich-tooltip {
     display: none !important;
   }
 
-  #printDossier.print-only {
+  .workspace {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+  }
+
+  .tab-panel:not(#tab-sheet) {
+    display: none !important;
+  }
+
+  #tab-sheet {
     display: block !important;
   }
 
-  .psheet {
-    width: 100%;
+  #tab-sheet .paper-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0.1in 0 !important;
     page-break-after: always;
     break-after: page;
-    background: #fff;
-    color: #251b37;
-    font-family: var(--font-body);
   }
 
-  .psheet:last-child {
+  #tab-sheet .paper-sheet:last-child {
     page-break-after: auto;
     break-after: auto;
   }
