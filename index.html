@@ -1015,8 +1015,156 @@
               <h3>Rolling Quick Reference &amp; Triscendence</h3>
               <span class="ref-pill ref-pill--red">Roll 6d4</span>
             </div>
-            <div class="ref-chart-wrap">
-              <img src="/rolling_quick_reference.jpg" alt="Rolling Quick Reference: Roll 6d4, Quantify Your Success, Triscendence, and Roll Modifiers" class="ref-chart-img" />
+
+            <div class="rq-board">
+              <!-- LEFT: FLOW + TRISCENDENCE -->
+              <div class="rq-left">
+                <div class="rq-need-row">
+                  <div class="rq-need-block">
+                    <span class="rq-need-lbl">What you'll need:</span>
+                    <div class="rq-dice-row" aria-label="6 four-sided dice">
+                      <strong>6</strong>
+                      <svg viewBox="0 0 18 16" class="rq-die-svg"><polygon points="9,1 17,15 1,15" fill="#d9d4e3" stroke="#7a728a" stroke-width="1.2"/><polygon points="9,1 12.2,6.6 5.8,6.6" fill="#C81E2B"/></svg>
+                      <svg viewBox="0 0 18 16" class="rq-die-svg"><polygon points="9,1 17,15 1,15" fill="#d9d4e3" stroke="#7a728a" stroke-width="1.2"/><polygon points="9,1 12.2,6.6 5.8,6.6" fill="#C81E2B"/></svg>
+                      <svg viewBox="0 0 18 16" class="rq-die-svg"><polygon points="9,1 17,15 1,15" fill="#d9d4e3" stroke="#7a728a" stroke-width="1.2"/><polygon points="9,1 12.2,6.6 5.8,6.6" fill="#C81E2B"/></svg>
+                      <svg viewBox="0 0 18 16" class="rq-die-svg"><polygon points="9,1 17,15 1,15" fill="#d9d4e3" stroke="#7a728a" stroke-width="1.2"/><polygon points="9,1 12.2,6.6 5.8,6.6" fill="#C81E2B"/></svg>
+                      <svg viewBox="0 0 18 16" class="rq-die-svg"><polygon points="9,1 17,15 1,15" fill="#d9d4e3" stroke="#7a728a" stroke-width="1.2"/><polygon points="9,1 12.2,6.6 5.8,6.6" fill="#C81E2B"/></svg>
+                      <svg viewBox="0 0 18 16" class="rq-die-svg"><polygon points="9,1 17,15 1,15" fill="#d9d4e3" stroke="#7a728a" stroke-width="1.2"/><polygon points="9,1 12.2,6.6 5.8,6.6" fill="#C81E2B"/></svg>
+                    </div>
+                    <span class="rq-need-sub">Four-sided Dice</span>
+                  </div>
+                  <div class="rq-need-block rq-need-block--opt">
+                    <span class="rq-need-lbl">Optional:</span>
+                    <span class="rq-need-sub">Luck · Divine Intervention</span>
+                  </div>
+                </div>
+
+                <div class="rq-flow">
+                  <div class="rq-step rq-step--red">
+                    <svg viewBox="0 0 28 24" width="24" height="20" aria-hidden="true">
+                      <polygon points="8,4 14,14 2,14" fill="#fff"/>
+                      <polygon points="20,9 26,19 14,19" fill="#fff" opacity="0.85"/>
+                      <polygon points="12,13 18,23 6,23" fill="#fff" opacity="0.7"/>
+                    </svg>
+                    <strong>Roll 6d4</strong>
+                  </div>
+                  <span class="rq-arrow" aria-hidden="true">→</span>
+                  <div class="rq-step rq-step--ink">
+                    <div class="rq-three-dice" aria-hidden="true">
+                      <span class="rq-mini-3">3</span>
+                      <span class="rq-mini-3">3</span>
+                      <span class="rq-mini-3">3</span>
+                    </div>
+                    <strong>Did you roll three 3s?</strong>
+                  </div>
+                  <span class="rq-arrow" aria-hidden="true">→</span>
+                  <div class="rq-branches">
+                    <div class="rq-branch rq-branch--no"><strong>No</strong> <span>→ Quantify Your Success</span></div>
+                    <div class="rq-branch rq-branch--yes"><strong>Yes</strong> <span>↓ Triscendence</span></div>
+                  </div>
+                </div>
+
+                <div class="rq-triscendence">
+                  <div class="rq-tri-mark" aria-hidden="true">▲</div>
+                  <h4>Triscendence</h4>
+                  <p>This roll is successful, creates <strong>no Chaos</strong>, and you choose one:</p>
+                  <div class="rq-tri-cards">
+                    <div class="rq-tri-card">
+                      <strong>All Hands</strong>
+                      <span>Add any number of 3s to this roll.</span>
+                    </div>
+                    <div class="rq-tri-card">
+                      <strong>Circle Back</strong>
+                      <span>Replenish any 3 spent Quality Assurances.</span>
+                    </div>
+                    <div class="rq-tri-card">
+                      <strong>Employee of the Moment</strong>
+                      <span>Receive 3 Commendations.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- RIGHT: QUANTIFY YOUR SUCCESS + ROLL MODIFIERS -->
+              <div class="rq-right">
+                <h4 class="rq-section-title">Quantify Your Success</h4>
+                <div class="rq-table-card">
+                  <div class="rq-table-head">
+                    <span>How many 3s?</span>
+                    <span>Success</span>
+                    <span>Chaos Generated</span>
+                  </div>
+                  <div class="rq-table-row">
+                    <div class="rq-pips">
+                      <span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span>
+                    </div>
+                    <span class="rq-check">✓</span>
+                    <span class="rq-chaos rq-chaos--zero">0 🌀</span>
+                  </div>
+                  <div class="rq-table-row">
+                    <div class="rq-pips">
+                      <span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip"></span>
+                    </div>
+                    <span class="rq-check">✓</span>
+                    <span class="rq-chaos">1 🌀</span>
+                  </div>
+                  <div class="rq-table-row">
+                    <div class="rq-pips">
+                      <span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip"></span><span class="rq-pip"></span>
+                    </div>
+                    <span class="rq-check">✓</span>
+                    <span class="rq-chaos">2 🌀</span>
+                  </div>
+                  <div class="rq-table-row is-triscendence">
+                    <div class="rq-pips">
+                      <span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span>
+                    </div>
+                    <span class="rq-check">✓</span>
+                    <span class="rq-chaos rq-chaos--zero">0 🌀</span>
+                  </div>
+                  <div class="rq-table-row">
+                    <div class="rq-pips">
+                      <span class="rq-pip is-3"></span><span class="rq-pip is-3"></span><span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span>
+                    </div>
+                    <span class="rq-check">✓</span>
+                    <span class="rq-chaos">4 🌀</span>
+                  </div>
+                  <div class="rq-table-row">
+                    <div class="rq-pips">
+                      <span class="rq-pip is-3"></span><span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span>
+                    </div>
+                    <span class="rq-check">✓</span>
+                    <span class="rq-chaos">5 🌀</span>
+                  </div>
+                  <div class="rq-table-row is-fail">
+                    <div class="rq-pips">
+                      <span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span><span class="rq-pip"></span>
+                    </div>
+                    <span class="rq-x">✕</span>
+                    <span class="rq-chaos">6+ 🌀</span>
+                  </div>
+                </div>
+
+                <h4 class="rq-section-title" style="margin-top:12px">Roll Modifiers</h4>
+                <div class="rq-mods-grid">
+                  <div class="rq-mod-box">
+                    <div class="rq-mod-head">
+                      <span class="rq-mod-badge">-1 QA</span>
+                      <strong>Spend Quality Assurances</strong>
+                    </div>
+                    <p>For each Quality Assurance spent, change one die from any number to a <strong>3</strong> (or from a <strong>3</strong> to any other number).</p>
+                    <p class="muted" style="font-size:11.5px;margin-top:4px">Spending QAs to create three 3s does not activate Triscendence, but generates <strong>no Chaos</strong>.</p>
+                  </div>
+                  <div class="rq-mod-box">
+                    <div class="rq-mod-head">
+                      <span class="rq-mod-badge">+1 🌀</span>
+                      <strong>Apply Burnout</strong>
+                    </div>
+                    <p>For each count of Burnout, eliminate one <strong>3</strong> from the roll and generate <strong>1 Chaos</strong>.</p>
+                    <p class="muted" style="font-size:11.5px;margin-top:4px">Chaos is still generated even if no 3s are eliminated (e.g. 6 Burnout on a failed roll generates 12 Chaos).</p>
+                  </div>
+                </div>
+              </div>
             </div>
           </article>
 
