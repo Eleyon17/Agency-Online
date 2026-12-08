@@ -9,17 +9,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Triangle Agency" />
   <title>Triangle Agency — Interactive A.R.C. Character Sheet</title>
-  <link rel="manifest" href="/manifest.webmanifest?v=11" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=11" />
-  <link rel="shortcut icon" type="image/png" href="/icons/icon-192.png?v=11" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=11" />
+  <link rel="manifest" href="/manifest.webmanifest?v=12" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=12" />
+  <link rel="shortcut icon" type="image/png" href="/icons/icon-192.png?v=12" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=12" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <!-- ======================================================================
@@ -50,69 +50,118 @@
        AUTHENTICATION GATE (SIGN IN / CREATE ACCOUNT)
        ====================================================================== -->
   <section class="auth-screen no-print" id="authScreen">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <svg viewBox="0 0 64 26" width="56" height="23" aria-hidden="true">
-          <polygon points="11,2 21,24 1,24" fill="#1852B8" />
-          <text x="11" y="21" text-anchor="middle" fill="#fff" font-size="11" font-weight="900" font-family="Outfit, sans-serif">A</text>
-          <polygon points="32,2 42,24 22,24" fill="#E5A412" />
-          <text x="32" y="21" text-anchor="middle" fill="#fff" font-size="11" font-weight="900" font-family="Outfit, sans-serif">R</text>
-          <polygon points="53,2 63,24 43,24" fill="#C81E2B" />
-          <text x="53" y="21" text-anchor="middle" fill="#fff" font-size="11" font-weight="900" font-family="Outfit, sans-serif">C</text>
-        </svg>
-        <div>
-          <div class="hero-eyebrow">AGENCYOS // SECURE TERMINAL</div>
-          <h1>Triangle Agency</h1>
-        </div>
-      </div>
-
-      <div class="auth-mode-tabs" role="tablist">
-        <button type="button" class="auth-mode-btn is-active" id="authTabLogin" role="tab" aria-selected="true">Sign In</button>
-        <button type="button" class="auth-mode-btn" id="authTabRegister" role="tab" aria-selected="false">Create Account</button>
-      </div>
-
-      <form id="authForm" class="auth-form" autocomplete="on">
-        <label class="notes-field">
-          <span>Username</span>
-          <input type="text" id="authUsername" placeholder="agent.smith" autocomplete="username" required />
-        </label>
-
-        <label class="notes-field" id="authDisplayNameWrap" hidden>
-          <span>Display Name</span>
-          <input type="text" id="authDisplayName" placeholder="e.g. Jordan (or GM Sam)" autocomplete="name" />
-        </label>
-
-        <label class="notes-field">
-          <span>Password</span>
-          <input type="password" id="authPassword" placeholder="At least 6 characters" autocomplete="current-password" required />
-        </label>
-
-        <div class="notes-field" id="authRoleWrap" hidden>
-          <span>Account Type</span>
-          <div class="auth-role-grid">
-            <label class="auth-role-opt">
-              <input type="radio" name="authRole" value="player" checked />
-              <div>
-                <strong>Field Agent (Player)</strong>
-                <small>Create multiple characters &amp; join Games</small>
-              </div>
-            </label>
-            <label class="auth-role-opt">
-              <input type="radio" name="authRole" value="gm" />
-              <div>
-                <strong>General Manager (GM)</strong>
-                <small>Create Games, group Agents, view live logs &amp; sheets</small>
-              </div>
-            </label>
+    <div class="auth-shell">
+      <!-- Left Editorial / Brand Showcase Panel -->
+      <div class="auth-showcase">
+        <div class="auth-showcase-top">
+          <div class="auth-terminal-tag">
+            <span class="auth-status-dot" aria-hidden="true"></span>
+            <span>AGENCYOS // TERMINAL v2.4</span>
+          </div>
+          <div class="auth-arc-mini" aria-hidden="true">
+            <span class="arc-dot-pill arc-dot-pill--a">A</span>
+            <span class="arc-dot-pill arc-dot-pill--r">R</span>
+            <span class="arc-dot-pill arc-dot-pill--c">C</span>
           </div>
         </div>
 
-        <div class="auth-error" id="authError" hidden></div>
+        <div class="auth-emblem-row">
+          <div class="auth-emblem-frame">
+            <img src="/icons/icon-512.png?v=12" alt="Triangle Agency Emblem" class="auth-emblem-img" />
+          </div>
+          <div>
+            <div class="auth-showcase-kicker">TRIANGLE AGENCY FIELD NETWORK</div>
+            <h1>Triangle Agency</h1>
+            <p class="auth-tagline">Interactive Agent Dossiers, Playwalled Archives &amp; General Manager Operations.</p>
+          </div>
+        </div>
 
-        <button type="submit" class="btn btn--primary btn--lg auth-submit" id="btnAuthSubmit">
-          Sign In to Terminal
-        </button>
-      </form>
+        <div class="auth-pillars">
+          <div class="auth-pillar auth-pillar--a">
+            <span class="auth-pillar-badge">A</span>
+            <div>
+              <strong>Anomaly</strong>
+              <span>Resonant abilities, Be Known tracks &amp; Chaos stabilization</span>
+            </div>
+          </div>
+          <div class="auth-pillar auth-pillar--r">
+            <span class="auth-pillar-badge">R</span>
+            <div>
+              <strong>Reality</strong>
+              <span>Mundane connections, Reality Triggers &amp; Loose Ends control</span>
+            </div>
+          </div>
+          <div class="auth-pillar auth-pillar--c">
+            <span class="auth-pillar-badge">C</span>
+            <div>
+              <strong>Competency</strong>
+              <span>Quality Assurances, Requisitions &amp; Branch Standing</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-compliance-foot">
+          <span>CLEARANCE REQUIRED · MIND YOUR LOOSE ENDS</span>
+        </div>
+      </div>
+
+      <!-- Right Interactive Auth Form Panel -->
+      <div class="auth-card">
+        <div class="auth-panel-head">
+          <h2 id="authFormHeading">Sign In to Terminal</h2>
+          <p id="authFormSub">Access your assigned Field Agent dossiers or General Manager Console.</p>
+        </div>
+
+        <div class="auth-mode-tabs" role="tablist">
+          <button type="button" class="auth-mode-btn is-active" id="authTabLogin" role="tab" aria-selected="true">Sign In</button>
+          <button type="button" class="auth-mode-btn" id="authTabRegister" role="tab" aria-selected="false">Create Account</button>
+        </div>
+
+        <form id="authForm" class="auth-form" autocomplete="on">
+          <label class="notes-field auth-field">
+            <span>Username</span>
+            <input type="text" id="authUsername" placeholder="agent.smith" autocomplete="username" required />
+          </label>
+
+          <label class="notes-field auth-field" id="authDisplayNameWrap" hidden>
+            <span>Display Name</span>
+            <input type="text" id="authDisplayName" placeholder="e.g. Jordan (or GM Sam)" autocomplete="name" />
+          </label>
+
+          <label class="notes-field auth-field">
+            <span>Password</span>
+            <input type="password" id="authPassword" placeholder="At least 6 characters" autocomplete="current-password" required />
+          </label>
+
+          <div class="notes-field auth-field" id="authRoleWrap" hidden>
+            <span>Clearance Role</span>
+            <div class="auth-role-grid">
+              <label class="auth-role-opt">
+                <input type="radio" name="authRole" value="player" checked />
+                <span class="auth-role-badge auth-role-badge--player">AGENT</span>
+                <div>
+                  <strong>Field Agent (Player)</strong>
+                  <small>Build characters, track Work/Life &amp; join Games</small>
+                </div>
+              </label>
+              <label class="auth-role-opt">
+                <input type="radio" name="authRole" value="gm" />
+                <span class="auth-role-badge auth-role-badge--gm">GM</span>
+                <div>
+                  <strong>General Manager (GM)</strong>
+                  <small>Run Missions, Unraveling, live logs &amp; Master Archive</small>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="auth-error" id="authError" hidden></div>
+
+          <button type="submit" class="btn btn--primary btn--lg auth-submit" id="btnAuthSubmit">
+            Sign In to Terminal
+          </button>
+        </form>
+      </div>
     </div>
   </section>
 
@@ -203,6 +252,15 @@
           </button>
         </div>
 
+        <button type="button" class="drawer-nav-btn" id="navBtnGmPlaywall" data-tab="gm-playwall" role="tab" aria-selected="false" hidden>
+          <span class="drawer-badge drawer-badge--pw">PW</span>
+          <span class="drawer-btn-copy">
+            <strong>Playwalled Archive</strong>
+            <span>All classified docs &amp; code jump</span>
+          </span>
+          <span class="drawer-count-pill drawer-count-pill--blue" id="tabGmPlaywallCount">207</span>
+        </button>
+
         <button type="button" class="drawer-nav-btn" data-tab="references" role="tab" aria-selected="false">
           <span class="drawer-badge drawer-badge--ref">REF</span>
           <span class="drawer-btn-copy">
@@ -277,67 +335,106 @@
     </section>
 
     <!-- ====================================================================
-         TAB: GAMES & GM CONSOLE (SEPARATED PLAYER JOIN VS GM DASHBOARD)
+         TAB: GAMES & GM CONSOLE (SEPARATED LOBBY VS ACTIVE GAME CONSOLE)
          ==================================================================== -->
     <section class="tab-panel no-print" id="tab-games" data-panel="games">
       <div class="paper-sheet sheet-section--c">
-        <div class="subpage-header">
-          <div>
-            <h2 class="page-big-title" id="gamesPageTitle">Games</h2>
-            <p class="subpage-sub" id="gamesPageSub">Join a game using your GM's code and choose which character to bring.</p>
-          </div>
-        </div>
-
-        <div class="games-top-cards">
-          <!-- Player Join Card (Player accounts only) -->
-          <div class="game-action-card" id="playerJoinGameCard" hidden>
-            <h3>Join a Game with Code</h3>
-            <p>Select which character you want to bring and enter the GM's invite code.</p>
-            <div class="game-inline-form">
-              <select id="joinGameCharSelect" class="quick-select" aria-label="Character to bring to game"></select>
-              <input type="text" id="joinGameCodeInput" class="pw-code-input" placeholder="ARC-XXXX" maxlength="12" />
-              <button type="button" class="btn btn--primary btn--sm" id="btnJoinGameByCode">Join Game</button>
+        <!-- PLAYER VIEW: JOIN GAME & ACTIVE GAME SWITCHER -->
+        <div id="playerGamesLobbyWrap" hidden>
+          <div class="subpage-header">
+            <div>
+              <h2 class="page-big-title" id="gamesPageTitle">Join &amp; My Games</h2>
+              <p class="subpage-sub" id="gamesPageSub">Choose a character and enter a GM's Game Code to join a campaign.</p>
             </div>
           </div>
 
-          <!-- GM Create Game Card (GM accounts only) -->
-          <div class="game-action-card game-action-card--gm" id="gmCreateGameCard" hidden>
-            <h3>Host a New Game</h3>
-            <p>Generates a shareable Game Code. Players enter that code to bring their characters into your game.</p>
+          <div class="games-top-cards">
+            <div class="game-action-card" id="playerJoinGameCard" hidden>
+              <h3>Join a Game with Code</h3>
+              <p>Select which character you want to bring and enter the GM's invite code.</p>
+              <div class="game-inline-form">
+                <select id="joinGameCharSelect" class="quick-select" aria-label="Character to bring to game"></select>
+                <input type="text" id="joinGameCodeInput" class="pw-code-input" placeholder="ARC-XXXX" maxlength="12" />
+                <button type="button" class="btn btn--primary btn--sm" id="btnJoinGameByCode">Join Game</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="games-selector-bar" id="gamesListPills"></div>
+        </div>
+
+        <!-- GM LOBBY VIEW: CAMPAIGN HUB & CREATE GAME (COMPLETELY SEPARATE FROM GAME NOTES) -->
+        <div id="gmGamesLobbyView" class="gm-view-anim" hidden>
+          <div class="gm-lobby-header">
+            <div>
+              <div class="hero-eyebrow" style="color:var(--red)">GENERAL MANAGER // CAMPAIGN DIRECTORY</div>
+              <h2 class="page-big-title">GM Campaign Hub</h2>
+              <p class="subpage-sub">Select a campaign dossier to manage Missions, Loose Ends &amp; Weather, or host a new game.</p>
+            </div>
+            <button type="button" class="btn btn--primary" id="btnToggleCreateGameForm">+ Host New Game</button>
+          </div>
+
+          <div class="game-action-card game-action-card--gm gm-create-drawer" id="gmCreateGameCard" hidden>
+            <div class="gm-create-drawer-head">
+              <div>
+                <h3>Host a New Game</h3>
+                <p>Generates a shareable Game Code. Players enter that code to bring their Field Agents into your game.</p>
+              </div>
+              <button type="button" class="btn btn--ghost btn--sm" id="btnCancelCreateGame">Close</button>
+            </div>
             <div class="game-inline-form">
               <input type="text" id="gameNameInput" class="notes-input-inline" placeholder="Game Name (e.g. Branch 404)" maxlength="80" />
               <input type="text" id="gameDescInput" class="notes-input-inline" placeholder="Campaign note (optional)" maxlength="180" />
-              <button type="button" class="btn btn--outline-red btn--sm" id="btnCreateGame">+ Create Game</button>
+              <button type="button" class="btn btn--primary btn--sm" id="btnCreateGame">+ Create &amp; Open Game</button>
             </div>
           </div>
+
+          <div class="gm-games-grid" id="gmGamesCardsGrid"></div>
         </div>
 
-        <div class="games-selector-bar" id="gamesListPills"></div>
-
-        <!-- Selected Game Workspace -->
-        <div id="activeGameWorkspace" hidden>
+        <!-- ACTIVE GAME WORKSPACE (FOCUSED GAME CONSOLE — NO CREATE GAME CLUTTER) -->
+        <div id="activeGameWorkspace" class="gm-view-anim" hidden>
           <div class="gm-game-banner">
-            <div>
-              <h3 id="gmGameTitle">Game Name</h3>
-              <p class="muted" id="gmGameMeta"></p>
+            <div class="gm-game-banner-left">
+              <button type="button" class="btn btn--ghost btn--sm" id="btnBackToGamesLobby" hidden>← All Games</button>
+              <div>
+                <h3 id="gmGameTitle">Game Name</h3>
+                <p class="muted" id="gmGameMeta"></p>
+              </div>
             </div>
             <div class="gm-game-banner-actions">
               <span class="invite-code-pill" id="gmInviteCodeWrap" hidden>
-                Game Code: <strong id="gmInviteCodeBadge">ARC-0000</strong>
+                Code: <strong id="gmInviteCodeBadge">ARC-0000</strong>
               </span>
+              <span id="gmDashboardSyncBadge" class="mini-tag" hidden>Synced</span>
               <button type="button" class="btn btn--ghost btn--sm" id="btnCopyInvite" hidden>Copy Code</button>
-              <button type="button" class="btn btn--outline-red btn--sm" id="btnRegenerateInvite" hidden>↻ New Code</button>
+              <button type="button" class="btn btn--outline-blue btn--sm" id="btnRegenerateInvite" hidden>↻ New Code</button>
               <button type="button" class="btn btn--ghost btn--sm" id="btnRefreshGame">↻ Refresh</button>
               <button type="button" class="btn btn--danger-ghost btn--sm" id="btnDeleteGame" hidden>Delete Game</button>
             </div>
           </div>
 
+          <!-- GM WORKSPACE MODE SWITCHER (SEPARATES MISSIONS VS CARRYOVER LOOSE ENDS & WEATHER VS AGENTS) -->
+          <div class="gm-workspace-modes" id="gmWorkspaceModeBar" role="tablist" aria-label="Game Workspace Views" hidden>
+            <button type="button" class="gm-mode-btn gm-mode-btn--missions is-active" data-gm-mode="missions" role="tab" aria-selected="true">
+              <span class="gm-mode-dot gm-mode-dot--blue"></span>
+              <span>Missions &amp; Case Notes</span>
+              <span class="gm-mode-pill" id="gmModeMissionCount">1</span>
+            </button>
+            <button type="button" class="gm-mode-btn gm-mode-btn--unraveling" data-gm-mode="unraveling" role="tab" aria-selected="false">
+              <span class="gm-mode-dot gm-mode-dot--red"></span>
+              <span>Loose Ends &amp; Weather</span>
+              <span class="gm-mode-pill" id="gmModeLooseEndsCount">0</span>
+            </button>
+            <button type="button" class="gm-mode-btn gm-mode-btn--agents" data-gm-mode="agents" role="tab" aria-selected="false">
+              <span class="gm-mode-dot gm-mode-dot--gold"></span>
+              <span>Agents &amp; Change Log</span>
+              <span class="gm-mode-pill" id="gmModeAgentsCount">0</span>
+            </button>
+          </div>
+
           <!-- GM Game Dashboard & Case Planner (GM accounts only) -->
           <div id="gmDashboardSection" class="gm-dashboard-section" hidden>
-            <div class="gm-panel-head" style="margin-bottom:12px">
-              <h3>GM Case Dashboard &amp; Prep</h3>
-              <span id="gmDashboardSyncBadge" class="mini-tag">Synced</span>
-            </div>
             <div id="gmDashboardContainer"></div>
           </div>
 
@@ -979,6 +1076,34 @@
     </section>
 
     <!-- ====================================================================
+         TAB: GM MASTER PLAYWALLED ARCHIVE (GM ONLY — ALL DOCUMENTS UNSEALED)
+         ==================================================================== -->
+    <section class="tab-panel no-print" id="tab-gm-playwall" data-panel="gm-playwall">
+      <div class="paper-sheet sheet-section--a">
+        <div class="subpage-header">
+          <div>
+            <div class="hero-eyebrow" style="color:var(--blue)">GM MASTER CLEARANCE // UNSEALED ARCHIVE</div>
+            <h2 class="page-big-title">Playwalled Archive</h2>
+            <p class="subpage-sub">Browse all Playwalled Documents in Triangle Agency or jump directly to any document code (e.g. J1, W4, T3).</p>
+          </div>
+          <div class="gm-pw-jump-box">
+            <input type="text" id="gmPwSearchInput" class="pw-code-input gm-pw-search-input" placeholder="Code (J1, W4, T3) or keyword..." maxlength="48" aria-label="Search or jump to playwalled document code" />
+            <button type="button" class="btn btn--primary btn--sm" id="btnGmPwJump">Jump / Search</button>
+            <button type="button" class="btn btn--ghost btn--sm" id="btnGmPwClear">Reset</button>
+          </div>
+        </div>
+
+        <div class="gm-pw-toolbar">
+          <div class="pw-filter-bar" id="gmPwCatBar" role="tablist" aria-label="Filter archive by document category"></div>
+          <div class="gm-pw-letter-bar" id="gmPwLetterBar" role="tablist" aria-label="Filter archive by code prefix letter"></div>
+        </div>
+
+        <div class="gm-pw-status-row" id="gmPwStatusRow"></div>
+        <div class="pw-docs-list" id="gmPwDocsContainer"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
          TAB: REFERENCES (FIELD MANUAL QUICK REFERENCE)
          ==================================================================== -->
     <section class="tab-panel" id="tab-references" data-panel="references">
@@ -1373,11 +1498,11 @@
   <!-- Toast notification -->
   <div class="toast no-print" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=10"></script>
-  <script src="playwall_a_e.js?v=10"></script>
-  <script src="playwall_f_l.js?v=10"></script>
-  <script src="playwall_m_r.js?v=10"></script>
-  <script src="playwall_s_z.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="data.js?v=12"></script>
+  <script src="playwall_a_e.js?v=12"></script>
+  <script src="playwall_f_l.js?v=12"></script>
+  <script src="playwall_m_r.js?v=12"></script>
+  <script src="playwall_s_z.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

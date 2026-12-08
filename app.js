@@ -163,8 +163,22 @@
   let gmDashboardState = null;
   let gmDashboardSaveTimer = null;
   let renderedDashboardGameId = null;
-  let gmDashActiveTab = "live";
+  let gmDashActiveTab = "chaos";
   let gmWeatherFilter = "all";
+  let gmLobbyOpen = true;
+  let gmCreateFormOpen = false;
+  let gmWorkspaceMode = "missions";
+  let gmPwCategory = "all";
+  let gmPwLetter = "A";
+  let gmPwQuery = "";
+  let gmPwJumpHighlightCode = null;
+  let gmPwOpenImages = new Set();
+  let clientSeq = 1;
+
+  function nextClientId(prefix) {
+    clientSeq += 1;
+    return `${prefix}_${Date.now().toString(36)}_${clientSeq}`;
+  }
 
   function deepMerge(base, incoming) {
     if (Array.isArray(base)) return Array.isArray(incoming) ? incoming : base;
@@ -815,6 +829,7 @@
     builder: "A.R.C. Creation",
     sheet: "Player Sheet",
     playwall: "Playwalled Documents",
+    "gm-playwall": "Playwalled Archive",
     references: "References"
   };
 
@@ -919,6 +934,10 @@
       tabId = "sheet";
     }
 
+    if (tabId === "gm-playwall" && (!currentUser || currentUser.role !== "gm")) {
+      tabId = state.arcLocked ? "sheet" : "builder";
+    }
+
     if (currentUser && currentUser.role === "gm" && tabId === "characters") {
       tabId = "games";
     }
@@ -954,6 +973,8 @@
       flushServerSave().then(refreshCharactersList);
     } else if (tabId === "games") {
       flushServerSave().then(refreshGamesList);
+    } else if (tabId === "gm-playwall") {
+      renderGmPlaywallArchive();
     }
 
     if (tabId === "sheet") {
@@ -2674,14 +2695,29 @@
     return state.playwallWidgets[key];
   }
 
-  function renderPlaywallEmbeddedTrackHtml(code, entry) {
+  function renderPlaywallEmbeddedTrackHtml(code, entry, options = {}) {
     if (!entry.track) return "";
     const size = entry.track.size || 0;
+    const completeTarget = entry.track.completeGoTo;
+    const targetEntry = completeTarget ? PLAYWALL[completeTarget] : null;
+    if (options.isGmArchive) {
+      return `
+        <div class="pw-embedded-track">
+          <div class="pw-embedded-track-head">
+            <strong>${escapeHtml(entry.track.name || "Progress Track")}</strong>
+            <span>${size} track boxes</span>
+            ${
+              completeTarget
+                ? `<button type="button" class="pw-goto-btn is-unlocked" data-gm-pw-jump="${escapeHtml(completeTarget)}">📖 On completion → Jump to ${escapeHtml(completeTarget)}${targetEntry ? `: ${escapeHtml(targetEntry.title)}` : ""}</button>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    }
     const arr = getPlaywallTrackArray(code, size);
     const filled = arr.slice(0, size).filter(Boolean).length;
-    const completeTarget = entry.track.completeGoTo;
     const isComplete = size > 0 && filled >= size;
-    const targetEntry = completeTarget ? PLAYWALL[completeTarget] : null;
     const resetActionHtml =
       isComplete && (entry.track.resetUnlockCode || entry.track.resetReplenishSixShooter)
         ? `<button type="button" class="pw-goto-btn is-unlocked" data-pw-track-reset="${escapeHtml(code)}">${escapeHtml(entry.track.resetActionLabel || "Reset Track & Activate")}</button>`
@@ -3102,7 +3138,8 @@
 
   function renderPlaywallCardHtml(code, entry, sources, options = {}) {
     const tone = entry.tone || "dark";
-    const isManualOnly = (state.manualUnlockedDocs || []).includes(code) && sources.length === 1 && sources[0] === "Manual / GM Code";
+    const isGmArchive = Boolean(options.isGmArchive);
+    const isManualOnly = !isGmArchive && (state.manualUnlockedDocs || []).includes(code) && sources.length === 1 && sources[0] === "Manual / GM Code";
     const categoryLabelMap = {
       competency: "Competency WLB",
       reality: "Reality WLB",
@@ -3118,7 +3155,7 @@
 
     let bodyHtml = "";
     if (entry.kind === "ability") {
-      bodyHtml = renderPlaywallAbilityBodyInner(code, entry, options.unlockedSet);
+      bodyHtml = renderPlaywallAbilityBodyInner(code, entry, options.unlockedSet, options);
     } else {
       const metaHtml = entry.metaVoice
         ? `<div class="pw-meta-voice">${formatPlaywallText(entry.metaVoice)}</div>`
@@ -3148,7 +3185,9 @@
       : "";
 
     const imgStateKey = `${code}_imgOpen`;
-    const isImgOpen = !!(state.playwallWidgets && state.playwallWidgets[imgStateKey]);
+    const isImgOpen = isGmArchive
+      ? gmPwOpenImages.has(code)
+      : !!(state.playwallWidgets && state.playwallWidgets[imgStateKey]);
     const imageRevealHtml = entry.imageReveal
       ? `<div class="pw-image-reveal-wrap">
           <button type="button" class="btn btn--sm btn--outline-blue" data-pw-toggle-img="${escapeHtml(code)}">${isImgOpen ? "Hide Page Artwork" : escapeHtml(entry.imageReveal.buttonLabel)}</button>
@@ -3164,7 +3203,7 @@
       : "";
 
     const reqHtml =
-      Array.isArray(entry.requisitionPresets) && entry.requisitionPresets.length
+      !isGmArchive && Array.isArray(entry.requisitionPresets) && entry.requisitionPresets.length
         ? `<div class="pw-actions-row">
             ${entry.requisitionPresets
               .map(
@@ -3175,8 +3214,8 @@
           </div>`
         : "";
 
-    const trackHtml = entry.kind !== "ability" ? renderPlaywallEmbeddedTrackHtml(code, entry) : "";
-    const widgetsHtml = entry.kind !== "ability" ? renderPlaywallWidgetsHtml(code, entry, options) : "";
+    const trackHtml = entry.kind !== "ability" ? renderPlaywallEmbeddedTrackHtml(code, entry, options) : "";
+    const widgetsHtml = !isGmArchive && entry.kind !== "ability" ? renderPlaywallWidgetsHtml(code, entry, options) : "";
 
     const goToHtml =
       Array.isArray(entry.goTo) && entry.goTo.length
@@ -3184,8 +3223,11 @@
           <div class="pw-goto-row">
             ${entry.goTo
               .map((target) => {
-                const targetUnlocked = options.unlockedSet && options.unlockedSet.has(target);
                 const tEntry = PLAYWALL[target];
+                if (isGmArchive) {
+                  return `<button type="button" class="pw-goto-btn is-unlocked" data-gm-pw-jump="${escapeHtml(target)}">➔ Jump to ${escapeHtml(target)}${tEntry ? `: ${escapeHtml(tEntry.title)}` : ""}</button>`;
+                }
+                const targetUnlocked = options.unlockedSet && options.unlockedSet.has(target);
                 return `<button type="button" class="pw-goto-btn ${targetUnlocked ? "is-unlocked" : ""}" data-pw-goto="${escapeHtml(target)}">${
                   targetUnlocked
                     ? `📖 Read ${escapeHtml(target)}${tEntry ? `: ${escapeHtml(tEntry.title)}` : ""}`
@@ -3196,8 +3238,10 @@
           </div>`
         : "";
 
+    const isJumpHighlight = isGmArchive && gmPwJumpHighlightCode === code;
+
     return `
-      <article class="pw-card pw-card--${escapeHtml(tone)}" data-pw-card="${escapeHtml(code)}">
+      <article class="pw-card pw-card--${escapeHtml(tone)} ${isJumpHighlight ? "is-jump-target" : ""}" data-pw-card="${escapeHtml(code)}">
         <div class="pw-card-head">
           <div class="pw-code-badge pw-code-badge--${escapeHtml(tone)}">${escapeHtml(code)}</div>
           <div class="pw-head-main">
@@ -3227,8 +3271,9 @@
     `;
   }
 
-  function renderPlaywallAbilityBodyInner(code, entry, unlockedSet) {
-    const abSt = getPlaywallAbilityState(code, entry);
+  function renderPlaywallAbilityBodyInner(code, entry, unlockedSet, options = {}) {
+    const isGmArchive = Boolean(options && options.isGmArchive);
+    const abSt = isGmArchive ? { practiced: false, page: "", track0: [], track1: [], track2: [] } : getPlaywallAbilityState(code, entry);
     const reqBoxes = entry.questionBoxes || 3;
     const qualityBadge = renderQualityPillsHtml(entry.quality);
     const qPrefix = entry.noQuestionPrefix ? "" : "<span>Q:</span> ";
@@ -3237,13 +3282,17 @@
       ? `<div class="beknown-box">
           <div class="beknown-top">
             <div class="beknown-q">${qPrefix}${escapeHtml(entry.question || "Be Known")} ${entry.questionNote ? `<small class="muted">(${escapeHtml(entry.questionNote)})</small>` : ""}</div>
-            <div class="beknown-meta">
-              <label class="practiced-toggle">
-                <input type="checkbox" data-pw-ab-practiced="${escapeHtml(code)}" ${abSt.practiced ? "checked" : ""} />
-                <span>PRACTICED?</span>
-              </label>
-              <input type="text" class="page-num-input" data-pw-ab-page="${escapeHtml(code)}" value="${escapeHtml(abSt.page)}" placeholder="PG #" />
-            </div>
+            ${
+              isGmArchive
+                ? `<div class="beknown-meta"><span class="pw-source-pill">Be Known Unlocks</span></div>`
+                : `<div class="beknown-meta">
+                    <label class="practiced-toggle">
+                      <input type="checkbox" data-pw-ab-practiced="${escapeHtml(code)}" ${abSt.practiced ? "checked" : ""} />
+                      <span>PRACTICED?</span>
+                    </label>
+                    <input type="text" class="page-num-input" data-pw-ab-page="${escapeHtml(code)}" value="${escapeHtml(abSt.page)}" placeholder="PG #" />
+                  </div>`
+            }
           </div>
           <div class="beknown-answers">
             ${entry.answers
@@ -3252,6 +3301,17 @@
                   return `
                     <div class="beknown-ans-row">
                       <span class="beknown-ans-text"><strong>A:</strong> ${escapeHtml(ans.text)}</span>
+                    </div>
+                  `;
+                }
+                if (isGmArchive) {
+                  return `
+                    <div class="beknown-ans-row">
+                      <span class="beknown-ans-text"><strong>A:</strong> ${escapeHtml(ans.text)}</span>
+                      <div class="beknown-track">
+                        <span>➔</span>
+                        <button type="button" class="bk-code is-unlocked" data-gm-pw-jump="${escapeHtml(ans.code)}" title="Jump to ${escapeHtml(ans.code)}">📖 ${escapeHtml(ans.code)}</button>
+                      </div>
                     </div>
                   `;
                 }
@@ -3278,6 +3338,8 @@
               .join("")}
           </div>
         </div>`
+      : isGmArchive
+      ? ""
       : `<div class="beknown-box" style="margin-top:10px">
           <div class="beknown-top">
             <div class="beknown-q muted">Record Details</div>
@@ -3303,8 +3365,8 @@
       ${entry.triscendence ? `<div class="outcome-row"><span class="outcome-badge outcome-badge--star">▲</span><div><span class="outcome-prefix">Triscendence:</span> ${escapeHtml(entry.triscendence)}</div></div>` : ""}
       ${entry.failure ? `<div class="outcome-row"><span class="outcome-badge outcome-badge--fail">✕</span><div><span class="outcome-prefix outcome-prefix--fail">On a failure,</span> ${escapeHtml(entry.failure)}</div></div>` : ""}
       ${entry.note ? `<p class="muted" style="margin-top:8px;font-size:12.5px"><em>Note: ${escapeHtml(entry.note)}</em></p>` : ""}
-      ${renderPlaywallEmbeddedTrackHtml(code, entry)}
-      ${renderPlaywallWidgetsHtml(code, entry, { unlockedSet })}
+      ${renderPlaywallEmbeddedTrackHtml(code, entry, options)}
+      ${isGmArchive ? "" : renderPlaywallWidgetsHtml(code, entry, { unlockedSet })}
       ${answersHtml}
     `;
   }
@@ -3949,6 +4011,207 @@
     const modal = document.getElementById("playwallModal");
     if (modal) modal.hidden = true;
     activeModalDocCode = null;
+  }
+
+  /* --------------------------------------------------------------------------
+     GM MASTER PLAYWALLED ARCHIVE (ALL DOCS + INSTANT CODE JUMP)
+     -------------------------------------------------------------------------- */
+  function comparePlaywallCodes(a, b) {
+    const ma = /^([A-Za-z]+)(.*)$/.exec(a);
+    const mb = /^([A-Za-z]+)(.*)$/.exec(b);
+    if (!ma || !mb) return a.localeCompare(b);
+    const la = ma[1].toUpperCase();
+    const lb = mb[1].toUpperCase();
+    if (la !== lb) return la.localeCompare(lb);
+    const na = parseInt(ma[2], 10);
+    const nb = parseInt(mb[2], 10);
+    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+    return String(ma[2]).localeCompare(String(mb[2]));
+  }
+
+  function jumpToGmPlaywallCode(rawCode) {
+    const code = String(rawCode || "").trim().toUpperCase();
+    if (!code) return false;
+    const searchInput = document.getElementById("gmPwSearchInput");
+    if (PLAYWALL[code]) {
+      const prefixMatch = /^([A-Za-z]+)/.exec(code);
+      gmPwCategory = "all";
+      gmPwLetter = prefixMatch ? prefixMatch[1].toUpperCase() : "ALL";
+      gmPwQuery = "";
+      gmPwJumpHighlightCode = code;
+      if (searchInput) searchInput.value = code;
+      renderGmPlaywallArchive();
+      requestAnimationFrame(() => {
+        const card = document.querySelector(`#gmPwDocsContainer [data-pw-card="${code}"]`);
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return true;
+    }
+    gmPwQuery = String(rawCode || "").trim();
+    gmPwJumpHighlightCode = null;
+    renderGmPlaywallArchive();
+    return false;
+  }
+
+  function renderGmPlaywallArchive() {
+    if (!currentUser || currentUser.role !== "gm") return;
+    const catBar = document.getElementById("gmPwCatBar");
+    const letterBar = document.getElementById("gmPwLetterBar");
+    const statusRow = document.getElementById("gmPwStatusRow");
+    const container = document.getElementById("gmPwDocsContainer");
+    if (!catBar || !letterBar || !container) return;
+
+    const allCodes = Object.keys(PLAYWALL).sort(comparePlaywallCodes);
+    const allCodesSet = new Set(allCodes);
+
+    const catCounts = {
+      all: allCodes.length,
+      ability: 0,
+      competency: 0,
+      reality: 0,
+      anomaly: 0,
+      special: 0
+    };
+    const lettersSet = new Set();
+    allCodes.forEach((code) => {
+      const e = PLAYWALL[code];
+      if (e) {
+        if (e.category === "competency" || e.category === "reality" || e.category === "anomaly" || e.category === "ability") {
+          catCounts[e.category]++;
+        } else {
+          catCounts.special++;
+        }
+      }
+      const m = /^([A-Za-z]+)/.exec(code);
+      if (m) lettersSet.add(m[1].toUpperCase());
+    });
+
+    const cats = [
+      { id: "all", label: `All Docs (${catCounts.all})` },
+      { id: "ability", label: `Anomaly Abilities (${catCounts.ability})` },
+      { id: "competency", label: `Competency WLB (${catCounts.competency})` },
+      { id: "reality", label: `Reality WLB (${catCounts.reality})` },
+      { id: "anomaly", label: `Anomaly WLB (${catCounts.anomaly})` },
+      { id: "special", label: `Special & Retirement (${catCounts.special})` }
+    ];
+
+    catBar.innerHTML = cats
+      .map(
+        (c) =>
+          `<button type="button" class="pw-filter-btn ${gmPwCategory === c.id ? "is-active" : ""}" data-gm-pw-cat="${c.id}">${escapeHtml(c.label)}</button>`
+      )
+      .join("");
+    catBar.querySelectorAll("[data-gm-pw-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        gmPwCategory = btn.dataset.gmPwCat;
+        gmPwJumpHighlightCode = null;
+        renderGmPlaywallArchive();
+      });
+    });
+
+    const letters = ["ALL", ...Array.from(lettersSet).sort()];
+    letterBar.innerHTML = letters
+      .map(
+        (ltr) =>
+          `<button type="button" class="gm-pw-letter-btn ${!gmPwQuery && gmPwLetter === ltr ? "is-active" : ""}" data-gm-pw-letter="${escapeHtml(ltr)}">${escapeHtml(ltr)}</button>`
+      )
+      .join("");
+    letterBar.querySelectorAll("[data-gm-pw-letter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        gmPwLetter = btn.dataset.gmPwLetter;
+        gmPwQuery = "";
+        gmPwJumpHighlightCode = null;
+        const inp = document.getElementById("gmPwSearchInput");
+        if (inp) inp.value = "";
+        renderGmPlaywallArchive();
+      });
+    });
+
+    const q = (gmPwQuery || "").trim().toLowerCase();
+    const filteredCodes = allCodes.filter((code) => {
+      const e = PLAYWALL[code];
+      if (!e) return false;
+      if (gmPwCategory !== "all") {
+        if (gmPwCategory === "special") {
+          if (["competency", "reality", "anomaly", "ability"].includes(e.category)) return false;
+        } else if (e.category !== gmPwCategory) {
+          return false;
+        }
+      }
+      if (q) {
+        const hay = [
+          code,
+          e.title || "",
+          e.subtitle || "",
+          e.trigger || "",
+          e.quality || "",
+          e.success || "",
+          e.bonus || "",
+          e.failure || "",
+          e.metaVoice || "",
+          ...(e.sections || []).map((s) => `${s.heading || ""} ${s.body || ""} ${(s.bullets || []).join(" ")}`)
+        ]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      }
+      if (gmPwLetter !== "ALL") {
+        const m = /^([A-Za-z]+)/.exec(code);
+        const pref = m ? m[1].toUpperCase() : "";
+        if (pref !== gmPwLetter) return false;
+      }
+      return true;
+    });
+
+    if (statusRow) {
+      statusRow.innerHTML = q
+        ? `<span>Showing <strong>${filteredCodes.length}</strong> match(es) across all ${allCodes.length} documents for <code>${escapeHtml(gmPwQuery)}</code></span>`
+        : gmPwLetter === "ALL"
+        ? `<span>Displaying all <strong>${filteredCodes.length}</strong> classified documents (${gmPwCategory === "all" ? "All Categories" : gmPwCategory})</span>`
+        : `<span>Prefix <strong>${escapeHtml(gmPwLetter)}</strong> · <strong>${filteredCodes.length}</strong> document(s) shown · Enter any code like <code>J1</code>, <code>W4</code>, or <code>T3</code> above to jump instantly</span>`;
+    }
+
+    if (!filteredCodes.length) {
+      container.innerHTML = `
+        <div class="pw-empty-state">
+          <h3>No Matching Documents</h3>
+          <p>No Playwalled Documents matched your filter. Click <strong>Reset</strong> or choose another letter/category.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = filteredCodes
+      .map((code) => {
+        const entry = PLAYWALL[code];
+        return renderPlaywallCardHtml(code, entry, ["GM Master Archive"], {
+          unlockedSet: allCodesSet,
+          isGmArchive: true,
+          isModal: false
+        });
+      })
+      .join("");
+
+    container.querySelectorAll("[data-pw-toggle-redact]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest(".pw-card");
+        if (card) card.classList.toggle("is-unredacted");
+      });
+    });
+    container.querySelectorAll("[data-pw-toggle-img]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const code = btn.dataset.pwToggleImg;
+        if (gmPwOpenImages.has(code)) gmPwOpenImages.delete(code);
+        else gmPwOpenImages.add(code);
+        renderGmPlaywallArchive();
+      });
+    });
+    container.querySelectorAll("[data-gm-pw-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        jumpToGmPlaywallCode(btn.dataset.gmPwJump);
+      });
+    });
+    applyRedThrees(container);
   }
 
   /* --------------------------------------------------------------------------
@@ -5356,6 +5619,9 @@
     activeGamePayload = null;
     renderedDashboardGameId = null;
     gmDashboardState = null;
+    gmLobbyOpen = true;
+    gmCreateFormOpen = false;
+    gmWorkspaceMode = "missions";
     closeNavDrawer();
     const authEl = document.getElementById("authScreen");
     const wsEl = document.getElementById("mainWorkspace");
@@ -5363,18 +5629,24 @@
     const gmBar = document.getElementById("gmInspectBar");
     const gameWs = document.getElementById("activeGameWorkspace");
     const dashSec = document.getElementById("gmDashboardSection");
+    const gmLobby = document.getElementById("gmGamesLobbyView");
     if (authEl) authEl.hidden = false;
     if (wsEl) wsEl.hidden = true;
     if (fabEl) fabEl.hidden = true;
     if (gmBar) gmBar.hidden = true;
     if (gameWs) gameWs.hidden = true;
     if (dashSec) dashSec.hidden = true;
+    if (gmLobby) gmLobby.hidden = true;
     document.body.classList.remove("is-readonly-inspect");
     const errEl = document.getElementById("authError");
     if (errEl) {
       errEl.textContent = errorMsg;
       errEl.hidden = !errorMsg;
     }
+    const passEl = document.getElementById("authPassword");
+    if (passEl) passEl.value = "";
+    const loginTabEl = document.getElementById("authTabLogin");
+    if (loginTabEl && authMode !== "login") loginTabEl.click();
   }
 
   function enterAuthenticatedWorkspace() {
@@ -5399,13 +5671,17 @@
     }
 
     const navCharsBtn = document.getElementById("navBtnCharacters");
+    const navGmPwBtn = document.getElementById("navBtnGmPlaywall");
+    const navGmPwCount = document.getElementById("tabGmPlaywallCount");
     const navGamesTitle = document.getElementById("navGamesTitle");
     const navGamesSub = document.getElementById("navGamesSub");
     const navGroupLbl = document.getElementById("navAccountGroupLabel");
     if (navCharsBtn) navCharsBtn.hidden = isGm;
+    if (navGmPwBtn) navGmPwBtn.hidden = !isGm;
+    if (navGmPwCount) navGmPwCount.textContent = String(Object.keys(PLAYWALL).length);
     if (navGroupLbl) navGroupLbl.textContent = isGm ? "GM CONSOLE" : "GAMES & AGENTS";
-    if (navGamesTitle) navGamesTitle.textContent = isGm ? "GM Games & Dashboard" : "Join & My Games";
-    if (navGamesSub) navGamesSub.textContent = isGm ? "Host, Dashboards & Logs" : "Join Game by Code";
+    if (navGamesTitle) navGamesTitle.textContent = isGm ? "GM Campaign Hub" : "Join & My Games";
+    if (navGamesSub) navGamesSub.textContent = isGm ? "Games, Missions & Loose Ends" : "Join Game by Code";
 
     const cBadge = document.getElementById("tabCharCount");
     const gBadge = document.getElementById("tabGameCount");
@@ -5637,15 +5913,25 @@
 
   async function refreshGamesList() {
     if (!currentUser) return;
+    const isGmUser = currentUser.role === "gm";
     try {
       const res = await apiFetch("/api/games");
       myGames = res.games || [];
-      if (!activeGameId || !myGames.some((g) => g.id === activeGameId)) {
+      if (isGmUser) {
+        if (activeGameId && !myGames.some((g) => g.id === activeGameId)) {
+          activeGameId = null;
+          gmLobbyOpen = true;
+        }
+        if (!myGames.length) {
+          activeGameId = null;
+          gmLobbyOpen = true;
+        }
+      } else if (!activeGameId || !myGames.some((g) => g.id === activeGameId)) {
         activeGameId = myGames.length ? myGames[0].id : null;
       }
       updateDrawerAccountUi();
       renderGamesControls();
-      if (activeGameId) {
+      if (activeGameId && (!isGmUser || !gmLobbyOpen)) {
         await loadGameDetail(activeGameId);
       } else {
         activeGamePayload = null;
@@ -5659,29 +5945,40 @@
 
   function renderGamesControls() {
     const isGmUser = Boolean(currentUser && currentUser.role === "gm");
+    const playerWrap = document.getElementById("playerGamesLobbyWrap");
     const joinCard = document.getElementById("playerJoinGameCard");
+    const gmLobby = document.getElementById("gmGamesLobbyView");
     const createCard = document.getElementById("gmCreateGameCard");
-    const pageTitle = document.getElementById("gamesPageTitle");
-    const pageSub = document.getElementById("gamesPageSub");
-    if (joinCard) joinCard.hidden = isGmUser;
-    if (createCard) createCard.hidden = !isGmUser;
-    if (pageTitle) pageTitle.textContent = isGmUser ? "GM Games & Dashboard" : "Join & My Games";
-    if (pageSub) {
-      pageSub.textContent = isGmUser
-        ? "Create games, run your GM Case Dashboard, and inspect player sheets & audit logs."
-        : "Choose a character and enter a GM's Game Code to join a campaign.";
+    const activeWs = document.getElementById("activeGameWorkspace");
+
+    if (isGmUser) {
+      if (playerWrap) playerWrap.hidden = true;
+      if (joinCard) joinCard.hidden = true;
+      const showLobby = gmLobbyOpen || !activeGameId;
+      if (gmLobby) gmLobby.hidden = !showLobby;
+      if (activeWs) activeWs.hidden = showLobby;
+
+      if (showLobby) {
+        const shouldShowCreate = gmCreateFormOpen || !myGames.length;
+        if (createCard) createCard.hidden = !shouldShowCreate;
+        const toggleBtn = document.getElementById("btnToggleCreateGameForm");
+        if (toggleBtn) toggleBtn.hidden = shouldShowCreate;
+        renderGmGamesCards();
+      }
+      return;
     }
 
-    if (!isGmUser) populateJoinCharSelect();
+    // Player view
+    if (gmLobby) gmLobby.hidden = true;
+    if (createCard) createCard.hidden = true;
+    if (playerWrap) playerWrap.hidden = false;
+    if (joinCard) joinCard.hidden = false;
+    populateJoinCharSelect();
 
     const bar = document.getElementById("gamesListPills");
     if (!bar) return;
     if (!myGames.length) {
-      bar.innerHTML = `<div class="muted" style="font-size:13px">${
-        isGmUser
-          ? "No Games created yet. Create a Game above to generate an invite code and open your GM Dashboard."
-          : "None of your characters are in a Game yet. Select a character and enter a GM's Game Code above to join."
-      }</div>`;
+      bar.innerHTML = `<div class="muted" style="font-size:13px">None of your characters are in a Game yet. Select a character and enter a GM's Game Code above to join.</div>`;
       return;
     }
 
@@ -5705,6 +6002,57 @@
         renderedDashboardGameId = null;
         renderGamesControls();
         loadGameDetail(activeGameId);
+      });
+    });
+  }
+
+  function renderGmGamesCards() {
+    const grid = document.getElementById("gmGamesCardsGrid");
+    if (!grid) return;
+    if (!myGames.length) {
+      grid.innerHTML = `
+        <div class="gm-lobby-empty">
+          <h3>No Campaigns Hosted Yet</h3>
+          <p>Use the <strong>Host a New Game</strong> panel above to create your first Triangle Agency campaign and generate a Game Code for your Agents.</p>
+        </div>
+      `;
+      return;
+    }
+    grid.innerHTML = myGames
+      .map(
+        (g) => `
+          <article class="gm-lobby-card" data-gm-game-card="${escapeHtml(g.id)}">
+            <div class="gm-lobby-card-top">
+              <div>
+                <h3>${escapeHtml(g.name)}</h3>
+                <p>${escapeHtml(g.description || "Active Triangle Agency branch operations")}</p>
+              </div>
+              <span class="invite-code-pill"><strong>${escapeHtml(g.inviteCode || "—")}</strong></span>
+            </div>
+            <div class="gm-lobby-stats">
+              <span class="ref-pill ref-pill--gold">${g.characterCount || 0} Agent${g.characterCount === 1 ? "" : "s"}</span>
+              <span class="ref-pill ref-pill--blue">${g.missionCount || 1} Mission${g.missionCount === 1 ? "" : "s"}</span>
+              <span class="ref-pill ref-pill--red">${g.branchLooseEnds || 0} Branch LE</span>
+            </div>
+            <div class="gm-lobby-card-foot">
+              <span class="muted" style="font-size:11.5px">Created ${escapeHtml(formatRelativeTime(g.createdAt))}</span>
+              <button type="button" class="btn btn--primary btn--sm" data-open-gm-game="${escapeHtml(g.id)}">Open Game Console →</button>
+            </div>
+          </article>
+        `
+      )
+      .join("");
+
+    grid.querySelectorAll("[data-open-gm-game]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await flushGmDashboardSave();
+        activeGameId = btn.dataset.openGmGame;
+        gmLobbyOpen = false;
+        gmCreateFormOpen = false;
+        gmWorkspaceMode = "missions";
+        renderedDashboardGameId = null;
+        renderGamesControls();
+        await loadGameDetail(activeGameId);
       });
     });
   }
@@ -5785,6 +6133,15 @@
         name: (x && x.name) || "",
         role: (x && x.role) || "",
         notes: (x && x.notes) || ""
+      })),
+      missionLooseEnds: arr(s.missionLooseEnds).map((le, lIdx) => ({
+        id: le && typeof le.id === "string" && le.id ? le.id : `mle_${index}_${lIdx + 1}`,
+        title: (le && le.title) || "",
+        count: le && le.count !== undefined ? num(le.count, 1) : 1,
+        detail: (le && le.detail) || "",
+        mitigated: Boolean(le && le.mitigated),
+        syncedToBranch: Boolean(le && le.syncedToBranch),
+        syncedAmount: le && le.syncedAmount !== undefined ? num(le.syncedAmount, 0) : 0
       })),
       prepNotes: typeof s.prepNotes === "string" ? s.prepNotes : ""
     };
@@ -5915,11 +6272,52 @@
     }
   }
 
+  function syncGmWorkspaceModeUi(gameIsGm) {
+    const modeBar = document.getElementById("gmWorkspaceModeBar");
+    const backBtn = document.getElementById("btnBackToGamesLobby");
+    const syncBadge = document.getElementById("gmDashboardSyncBadge");
+    const dashSection = document.getElementById("gmDashboardSection");
+    const consoleGrid = document.getElementById("gmConsoleGrid");
+
+    if (backBtn) backBtn.hidden = !gameIsGm;
+    if (syncBadge) syncBadge.hidden = !gameIsGm;
+    if (modeBar) modeBar.hidden = !gameIsGm;
+
+    if (!gameIsGm) {
+      if (dashSection) dashSection.hidden = true;
+      if (consoleGrid) consoleGrid.hidden = false;
+      return;
+    }
+
+    document.querySelectorAll("#gmWorkspaceModeBar [data-gm-mode]").forEach((btn) => {
+      const isMatch = btn.dataset.gmMode === gmWorkspaceMode;
+      btn.classList.toggle("is-active", isMatch);
+      btn.setAttribute("aria-selected", String(isMatch));
+    });
+
+    if (dashSection) dashSection.hidden = gmWorkspaceMode === "agents";
+    if (consoleGrid) consoleGrid.hidden = gmWorkspaceMode !== "agents";
+
+    const mCountEl = document.getElementById("gmModeMissionCount");
+    const leCountEl = document.getElementById("gmModeLooseEndsCount");
+    const aCountEl = document.getElementById("gmModeAgentsCount");
+    if (mCountEl && gmDashboardState && Array.isArray(gmDashboardState.missions)) {
+      mCountEl.textContent = String(gmDashboardState.missions.length);
+    }
+    if (leCountEl && gmDashboardState) {
+      leCountEl.textContent = String(gmDashboardState.branchLooseEnds || 0);
+    }
+    if (aCountEl && activeGamePayload && Array.isArray(activeGamePayload.roster)) {
+      aCountEl.textContent = String(activeGamePayload.roster.length);
+    }
+  }
+
   function renderActiveGameWorkspace({ preserveDashboard = false } = {}) {
     const ws = document.getElementById("activeGameWorkspace");
     if (!ws || !activeGamePayload) return;
     const { game, roster, dashboard } = activeGamePayload;
-    ws.hidden = false;
+    const isGmActive = Boolean(currentUser && currentUser.role === "gm" && game.isGm);
+    ws.hidden = isGmActive && gmLobbyOpen;
 
     document.getElementById("gmGameTitle").textContent = game.name;
     document.getElementById("gmGameMeta").textContent = `${game.isGm ? "You are GM" : `GM: ${game.gmName}`}${
@@ -5932,14 +6330,12 @@
     const btnRegen = document.getElementById("btnRegenerateInvite");
     const btnDel = document.getElementById("btnDeleteGame");
     const logCard = document.getElementById("gmLogCard");
-    const dashSection = document.getElementById("gmDashboardSection");
     if (inviteWrap) inviteWrap.hidden = !game.isGm;
     if (inviteBadge && game.inviteCode) inviteBadge.textContent = game.inviteCode;
     if (btnCopy) btnCopy.hidden = !game.isGm;
     if (btnRegen) btnRegen.hidden = !game.isGm;
     if (btnDel) btnDel.hidden = !game.isGm;
     if (logCard) logCard.hidden = !game.isGm;
-    if (dashSection) dashSection.hidden = !game.isGm;
 
     const rosterEl = document.getElementById("gmRosterList");
     if (rosterEl) {
@@ -6043,10 +6439,13 @@
         renderedDashboardGameId = game.id;
         renderGmDashboard();
         setDashboardSyncText("Synced");
+      } else {
+        syncGmWorkspaceModeUi(true);
       }
     } else {
       renderedDashboardGameId = null;
       gmDashboardState = null;
+      syncGmWorkspaceModeUi(false);
     }
   }
 
@@ -6056,14 +6455,21 @@
     const d = gmDashboardState;
     const m = getActiveGmMission(d);
     if (!m) return;
+    if (!Array.isArray(m.missionLooseEnds)) m.missionLooseEnds = [];
+    syncGmWorkspaceModeUi(true);
+
     const roster = (activeGamePayload && activeGamePayload.roster) || [];
     const rosterOptionsHtml = roster.length
       ? roster.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name || "Unnamed Agent")}</option>`).join("")
       : `<option value="">No players in game</option>`;
     const phases = ["Morning Briefing", "Investigation", "Containment", "Aftermath", "Off-Clock"];
-    const tab = gmDashActiveTab || "live";
-    const showAll = tab === "all";
-    const openLooseEnds = d.looseEnds.filter((l) => !l.resolved).length;
+
+    // Map legacy sub-tab names gracefully
+    let tab = gmDashActiveTab || "chaos";
+    if (tab === "live") tab = "chaos";
+    if (tab === "prep") tab = "briefing";
+    if (tab === "rewards") tab = "fallout";
+
     const branchLE = d.branchLooseEnds || 0;
     const tiers = DATA.UNRAVELING_TIERS || [];
     let currentTierIdx = 0;
@@ -6071,15 +6477,18 @@
       if (branchLE >= t.min) currentTierIdx = i;
     });
     const currentTier = tiers[currentTierIdx] || { min: 0, chaos: "0", weather: "0", restriction: "" };
+    const startingChaosNum = parseInt(currentTier.chaos, 10) || 0;
+    const missionActiveLECount = m.missionLooseEnds.filter((x) => !x.mitigated).reduce((acc, x) => acc + (parseInt(x.count, 10) || 0), 0);
+    const activeWeatherCount = (DATA.WEATHER_EVENTS || []).filter((we) => (d.weatherStages[String(we.num)] || 0) > 0).length;
 
-    const liveSectionHtml = `
+    const chaosObjectivesHtml = `
       <div class="gm-dash-grid">
-        <!-- CHAOS EFFECTS & SPECIAL RULE -->
+        <!-- CHAOS EFFECTS & SPECIAL RULE (ANOMALY BLUE) -->
         <section class="gm-dash-card gm-dash-card--wide gm-dash-card--a">
           <div class="gm-dash-card-head">
             <div>
               <h4>Chaos Effects &amp; Special Rule</h4>
-              <span class="gm-dash-head-sub">Track this Mission's Anomaly Chaos spends and click Spend to deduct directly from the Chaos Pool</span>
+              <span class="gm-dash-head-sub">Track this Mission's Anomaly Chaos spends — click Spend to deduct directly from the Blue Chaos Pool</span>
             </div>
             <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddChaosEffect">+ Add Chaos Effect</button>
           </div>
@@ -6097,7 +6506,7 @@
                       <input type="text" style="flex:1;font-weight:800" data-dash-arr="chaosEffects" data-idx="${idx}" data-key="name" value="${escapeHtml(ce.name)}" placeholder="Effect Name (e.g. Corrupt, Echo, Expand)" />
                       ${
                         canSpend
-                          ? `<button type="button" class="btn btn--sm btn--outline-red" data-spend-chaos="${costNum}" title="Deduct ${costNum} from Chaos Pool">−${costNum} Spend</button>`
+                          ? `<button type="button" class="btn btn--sm btn--outline-blue" data-spend-chaos="${costNum}" title="Deduct ${costNum} from Chaos Pool">−${costNum} Spend</button>`
                           : ""
                       }
                       <label class="gm-dash-check">
@@ -6115,7 +6524,7 @@
             }
           </div>
           <div class="gm-special-rule-box">
-            <span class="gm-dash-subhead" style="margin-top:0;color:var(--red)">Special Mission Chaos Rule</span>
+            <span class="gm-dash-subhead" style="margin-top:0;color:var(--blue)">Special Mission Chaos Rule</span>
             <div class="gm-dash-fields-2">
               <label class="gm-dash-field">
                 <span>Chaos Gain / Trigger</span>
@@ -6129,44 +6538,13 @@
           </div>
         </section>
 
-        <!-- LOOSE ENDS (PERSISTENT ACROSS GAME) -->
-        <section class="gm-dash-card gm-dash-card--wide gm-dash-card--r">
-          <div class="gm-dash-card-head">
-            <div>
-              <h4>Loose Ends &amp; Fallout <span class="ref-pill ref-pill--gold" style="margin-left:6px">GAME-WIDE</span></h4>
-              <span class="gm-dash-head-sub">Persists across all Missions in this Game; manage Branch Loose Ends &amp; Weather Events in Pre-Investigation &amp; Prep</span>
-            </div>
-            <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddLooseEnd">+ Add Loose End</button>
-          </div>
-          <div class="gm-dash-loc-grid">
-            ${
-              d.looseEnds.length
-                ? d.looseEnds
-                    .map(
-                      (l, idx) => `
-                  <div class="gm-dash-item ${l.resolved ? "is-resolved" : ""}">
-                    <div class="gm-dash-item-top">
-                      <label class="gm-dash-check">
-                        <input type="checkbox" data-dash-arr="looseEnds" data-idx="${idx}" data-key="resolved" ${l.resolved ? "checked" : ""} />
-                        <span>Resolved</span>
-                      </label>
-                      <input type="text" style="flex:1;font-weight:700" data-dash-arr="looseEnds" data-idx="${idx}" data-key="title" value="${escapeHtml(l.title)}" placeholder="Witness, leak, or unanswered Anomaly trace..." />
-                      <button type="button" class="card-remove-btn" data-dash-remove="looseEnds" data-idx="${idx}" title="Remove">×</button>
-                    </div>
-                    <textarea rows="2" data-dash-arr="looseEnds" data-idx="${idx}" data-key="detail" placeholder="Mundane cover story, Agency cleanup needed, or ripple effect...">${escapeHtml(l.detail)}</textarea>
-                  </div>
-                `
-                    )
-                    .join("")
-                : `<p class="muted" style="font-size:12.5px;grid-column:1/-1">No Loose Ends recorded yet.</p>`
-            }
-          </div>
-        </section>
-
-        <!-- PRIMARY & OPTIONAL OBJECTIVES -->
+        <!-- PRIMARY & OPTIONAL OBJECTIVES (AGENCY RED) -->
         <section class="gm-dash-card gm-dash-card--wide gm-dash-card--c">
           <div class="gm-dash-card-head">
-            <h4>Primary &amp; Optional Objectives</h4>
+            <div>
+              <h4>Primary &amp; Optional Objectives</h4>
+              <span class="gm-dash-head-sub">Agency directives &amp; bonus Commendation / Demerit triggers for this Mission</span>
+            </div>
             <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddOptObj">+ Optional Objective</button>
           </div>
           <label class="gm-dash-field">
@@ -6207,7 +6585,7 @@
           <div class="gm-dash-card-head">
             <div>
               <h4>Anomaly Profile</h4>
-              <span class="gm-dash-head-sub">Individual Anomaly tracker for this Mission</span>
+              <span class="gm-dash-head-sub">Individual Anomaly tracker isolated to ${escapeHtml(m.caseTitle.trim() || m.name)}</span>
             </div>
             <span class="ref-pill ref-pill--blue">ANOMALY DOSSIER</span>
           </div>
@@ -6251,10 +6629,202 @@
       </div>
     `;
 
+    const briefingSectionHtml = `
+      <div class="gm-dash-grid">
+        <section class="gm-dash-card gm-dash-card--wide gm-dash-card--r">
+          <div class="gm-dash-card-head">
+            <div>
+              <h4>Pre-Investigation: Morning Meetings &amp; Mission Briefing</h4>
+              <span class="gm-dash-head-sub">Opening omens for Relationships/Agents and the official Agency briefing</span>
+            </div>
+            <span class="ref-pill ref-pill--gold">PRE-INVESTIGATION</span>
+          </div>
+          <div class="gm-dash-fields-2">
+            <label class="gm-dash-field">
+              <span>Morning Meetings (Hooks &amp; Omens)</span>
+              <textarea rows="6" data-dash-field="morningMeetings" placeholder="• A Relationship canceled plans...&#10;• An Agent's TV muted...">${escapeHtml(m.morningMeetings)}</textarea>
+            </label>
+            <label class="gm-dash-field">
+              <span>Mission Briefing</span>
+              <textarea rows="6" data-dash-field="missionBriefing" placeholder="Official Agency briefing read to the Field Team...">${escapeHtml(m.missionBriefing)}</textarea>
+            </label>
+          </div>
+        </section>
+
+        <section class="gm-dash-card gm-dash-card--wide gm-dash-card--ink">
+          <div class="gm-dash-card-head">
+            <div>
+              <h4>Locations, Key NPCs &amp; GM Prep Notes</h4>
+              <span class="gm-dash-head-sub">Scene cues, mundane cover identities, and notes specific to this Mission</span>
+            </div>
+            <button type="button" class="btn btn--sm btn--ghost" id="btnDashAddLoc">+ Add Location / NPC</button>
+          </div>
+          <div class="gm-dash-loc-grid">
+            ${
+              m.locationsNpcs.length
+                ? m.locationsNpcs
+                    .map(
+                      (x, idx) => `
+                  <div class="gm-dash-item">
+                    <div class="gm-dash-item-top">
+                      <input type="text" style="flex:1;font-weight:700" data-dash-arr="locationsNpcs" data-idx="${idx}" data-key="name" value="${escapeHtml(x.name)}" placeholder="NPC or Location name..." />
+                      <input type="text" style="flex:0.8" data-dash-arr="locationsNpcs" data-idx="${idx}" data-key="role" value="${escapeHtml(x.role)}" placeholder="Role / Connection / Zone" />
+                      <button type="button" class="card-remove-btn" data-dash-remove="locationsNpcs" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <textarea rows="2" data-dash-arr="locationsNpcs" data-idx="${idx}" data-key="notes" placeholder="Motives, secrets, mundane cover, or scene cues...">${escapeHtml(x.notes)}</textarea>
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12.5px;grid-column:1/-1">No Locations or NPCs added yet.</p>`
+            }
+          </div>
+          <label class="gm-dash-field" style="margin-top:10px">
+            <span>Session Prep &amp; GM Scratchpad</span>
+            <textarea rows="4" data-dash-field="prepNotes" placeholder="Opening scene, twists, Reality Trigger reminders, end-of-mission notes...">${escapeHtml(m.prepNotes)}</textarea>
+          </label>
+        </section>
+      </div>
+    `;
+
+    const missionFalloutRewardsHtml = `
+      <div class="gm-dash-grid">
+        <!-- MISSION-SPECIFIC LOOSE ENDS LOG -->
+        <section class="gm-dash-card gm-dash-card--wide gm-dash-card--r">
+          <div class="gm-dash-card-head">
+            <div>
+              <h4>Mission Loose Ends Record <span class="ref-pill ref-pill--gold" style="margin-left:6px">${missionActiveLECount} ACTIVE HERE</span></h4>
+              <span class="gm-dash-head-sub">Log witnesses or leaks created during <strong>${escapeHtml(m.caseTitle.trim() || m.name)}</strong>. Unmitigated Loose Ends can be synced straight into your carryover Branch Total.</span>
+            </div>
+            <button type="button" class="btn btn--sm btn--outline-yellow" id="btnDashAddMissionLE">+ Log Mission Loose End</button>
+          </div>
+          <div class="gm-dash-loc-grid">
+            ${
+              m.missionLooseEnds.length
+                ? m.missionLooseEnds
+                    .map((le, idx) => {
+                      const cnt = Math.max(0, parseInt(le.count, 10) || 0);
+                      return `
+                  <div class="gm-dash-item gm-dash-item--r ${le.mitigated ? "is-resolved" : ""}">
+                    <div class="gm-dash-item-top">
+                      <input type="text" style="flex:1;font-weight:700" data-dash-arr="missionLooseEnds" data-idx="${idx}" data-key="title" value="${escapeHtml(le.title)}" placeholder="Witness, footage, or anomaly trace..." />
+                      <label class="gm-le-count-wrap" title="Number of Loose Ends created">
+                        <span>LE</span>
+                        <input type="number" min="0" max="99" class="gm-le-count-input" data-dash-arr="missionLooseEnds" data-idx="${idx}" data-key="count" value="${cnt}" />
+                      </label>
+                      <button type="button" class="card-remove-btn" data-dash-remove="missionLooseEnds" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <textarea rows="2" data-dash-arr="missionLooseEnds" data-idx="${idx}" data-key="detail" placeholder="Who saw what, where it happened, or how the Field Team handled it...">${escapeHtml(le.detail)}</textarea>
+                    <div class="gm-le-foot">
+                      <label class="gm-dash-check">
+                        <input type="checkbox" data-dash-arr="missionLooseEnds" data-idx="${idx}" data-key="mitigated" ${le.mitigated ? "checked" : ""} />
+                        <span>Mitigated / Covered Up</span>
+                      </label>
+                      ${
+                        le.syncedToBranch
+                          ? `<button type="button" class="btn btn--sm btn--primary" data-mle-sync="${idx}" title="Click to remove from Branch total">✓ Synced (+${le.syncedAmount || cnt})</button>`
+                          : `<button type="button" class="btn btn--sm btn--outline-red" data-mle-sync="${idx}" ${le.mitigated || cnt <= 0 ? "disabled" : ""} title="Carry these Loose Ends into the persistent Branch total">↗ Sync +${cnt} to Branch</button>`
+                      }
+                    </div>
+                  </div>
+                `;
+                    })
+                    .join("")
+                : `<p class="muted" style="font-size:12.5px;grid-column:1/-1">No Loose Ends logged in this Mission yet. Everything created here is saved with this Mission and rolled into the Campaign Loose Ends Ledger.</p>`
+            }
+          </div>
+        </section>
+
+        <!-- VAULT REQUISITIONS (AGENCY RED) -->
+        <section class="gm-dash-card gm-dash-card--c">
+          <div class="gm-dash-card-head">
+            <div>
+              <h4>Vault Requisitions</h4>
+              <span class="gm-dash-head-sub">Agency-issued mission rewards — grant directly to a player sheet</span>
+            </div>
+            <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddVaultReq">+ Add Requisition</button>
+          </div>
+          <div class="gm-dash-list">
+            ${
+              m.vaultRequisitions.length
+                ? m.vaultRequisitions
+                    .map(
+                      (vr, idx) => `
+                  <div class="gm-dash-item gm-dash-item--c">
+                    <div class="gm-dash-item-top">
+                      <input type="text" style="flex:1;font-weight:800" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="name" value="${escapeHtml(vr.name)}" placeholder="Requisition Name (e.g. Wire Pals)" />
+                      <input type="text" style="max-width:130px" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="cost" value="${escapeHtml(vr.cost)}" placeholder="Cost (e.g. 6 / set)" />
+                      <button type="button" class="card-remove-btn" data-dash-remove="vaultRequisitions" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <textarea rows="3" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="effect" placeholder="How the requisition works, limitations, and Agency dashboard access...">${escapeHtml(vr.effect)}</textarea>
+                    <div class="gm-grant-row">
+                      <select class="quick-select" data-grant-select="requisition-${idx}" aria-label="Choose agent to grant requisition">${rosterOptionsHtml}</select>
+                      <button type="button" class="btn btn--sm btn--outline-red" data-grant-kind="requisition" data-grant-idx="${idx}" ${roster.length ? "" : "disabled"}>+ Grant to Agent</button>
+                    </div>
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12.5px">No Vault Requisitions added yet.</p>`
+            }
+          </div>
+        </section>
+
+        <!-- ANOMALY ABILITIES (ANOMALY BLUE) -->
+        <section class="gm-dash-card gm-dash-card--a">
+          <div class="gm-dash-card-head">
+            <div>
+              <h4>Anomaly Abilities</h4>
+              <span class="gm-dash-head-sub">Unlockable Anomaly powers — grant directly to a player sheet</span>
+            </div>
+            <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddAbility">+ Add Ability</button>
+          </div>
+          <div class="gm-dash-list">
+            ${
+              m.missionAbilities.length
+                ? m.missionAbilities
+                    .map(
+                      (ma, idx) => `
+                  <div class="gm-dash-item gm-dash-item--a">
+                    <div class="gm-dash-item-top">
+                      <input type="text" style="flex:1;font-weight:800" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="name" value="${escapeHtml(ma.name)}" placeholder="Ability Name (e.g. Sympathetic Vibration)" />
+                      <button type="button" class="card-remove-btn" data-dash-remove="missionAbilities" data-idx="${idx}" title="Remove">×</button>
+                    </div>
+                    <input type="text" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="triggerQuality" value="${escapeHtml(ma.triggerQuality)}" placeholder="Trigger & Quality (e.g. Touch anything and roll Attentiveness)" />
+                    <label class="gm-dash-field">
+                      <span style="color:var(--blue)">✓ On a success</span>
+                      <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="success" placeholder="Success effect...">${escapeHtml(ma.success)}</textarea>
+                    </label>
+                    <label class="gm-dash-field">
+                      <span style="color:var(--blue)">★ On every third 3 / Bonus</span>
+                      <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="bonus" placeholder="Bonus options...">${escapeHtml(ma.bonus)}</textarea>
+                    </label>
+                    <label class="gm-dash-field">
+                      <span style="color:var(--red)">✕ On a failure</span>
+                      <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="failure" placeholder="Failure consequence...">${escapeHtml(ma.failure)}</textarea>
+                    </label>
+                    <div class="gm-grant-row">
+                      <select class="quick-select" data-grant-select="ability-${idx}" aria-label="Choose agent to grant ability">${rosterOptionsHtml}</select>
+                      <button type="button" class="btn btn--sm btn--outline-blue" data-grant-kind="ability" data-grant-idx="${idx}" ${roster.length ? "" : "disabled"}>+ Grant to Agent</button>
+                    </div>
+                  </div>
+                `
+                    )
+                    .join("")
+                : `<p class="muted" style="font-size:12.5px">No mission-specific Anomaly Abilities added yet.</p>`
+            }
+          </div>
+        </section>
+      </div>
+    `;
+
+    // Build Dedicated Game-Wide Unraveling / Carryover View
     const weatherEvents = DATA.WEATHER_EVENTS || [];
     const filteredWeather =
       gmWeatherFilter === "active"
         ? weatherEvents.filter((we) => (d.weatherStages[String(we.num)] || 0) > 0)
+        : gmWeatherFilter === "cleanup"
+        ? weatherEvents.filter((we) => we.type === "remove")
         : weatherEvents;
 
     const weatherGridHtml = filteredWeather.length
@@ -6312,300 +6882,292 @@
             `;
           })
           .join("")
-      : `<p class="muted" style="font-size:12.5px;grid-column:1/-1">No Weather Events marked active yet. Switch to <strong>All (1–20)</strong> to mark rolled events.</p>`;
+      : `<p class="muted" style="font-size:12.5px;grid-column:1/-1">No Weather Events match this filter. Switch to <strong>All (1–20)</strong> to view or mark rolled events.</p>`;
 
-    const prepSectionHtml = `
-      <div class="gm-dash-grid">
-        <section class="gm-dash-card gm-dash-card--wide gm-dash-card--r">
-          <div class="gm-dash-card-head">
-            <div>
-              <h4>Pre-Investigation: Morning Meetings &amp; Mission Briefing</h4>
-              <span class="gm-dash-head-sub">Opening omens for Relationships/Agents and the official Agency briefing</span>
+    // Build Mission-by-Mission Campaign Loose Ends Origin Ledger
+    const missionLedgerItems = [];
+    d.missions.forEach((mis, misIdx) => {
+      const misLabel = mis.caseTitle.trim() || mis.name || `Mission ${misIdx + 1}`;
+      (mis.missionLooseEnds || []).forEach((le, leIdx) => {
+        missionLedgerItems.push({ misId: mis.id, misLabel, le, leIdx });
+      });
+    });
+
+    const activeRestrictions = tiers.slice(0, currentTierIdx + 1).filter((t) => t.restriction && t.restriction !== "—");
+    const meterPct = Math.min(100, Math.round((branchLE / 77) * 100));
+
+    if (gmWorkspaceMode === "unraveling") {
+      container.innerHTML = `
+        <div class="gm-dash-tab-body gm-view-anim">
+          <!-- HERO CARRYOVER TRACKER -->
+          <section class="gm-dash-card gm-dash-card--wide gm-dash-card--c">
+            <div class="gm-dash-card-head">
+              <div>
+                <h4>The Unraveling — Carryover Branch Loose Ends</h4>
+                <span class="gm-dash-head-sub">Loose Ends &amp; Weather Events are the only campaign trackers that persist across all Missions.</span>
+              </div>
+              <span class="ref-pill ref-pill--red">PERSISTENT · GAME-WIDE</span>
             </div>
-            <span class="ref-pill ref-pill--gold">PRE-INVESTIGATION</span>
-          </div>
-          <div class="gm-dash-fields-2">
-            <label class="gm-dash-field">
-              <span>Morning Meetings (Hooks &amp; Omens)</span>
-              <textarea rows="6" data-dash-field="morningMeetings" placeholder="• A Relationship canceled plans...&#10;• An Agent's TV muted...">${escapeHtml(m.morningMeetings)}</textarea>
-            </label>
-            <label class="gm-dash-field">
-              <span>Mission Briefing</span>
-              <textarea rows="6" data-dash-field="missionBriefing" placeholder="Official Agency briefing read to the Field Team...">${escapeHtml(m.missionBriefing)}</textarea>
-            </label>
-          </div>
-        </section>
 
-        <!-- THE UNRAVELING: BRANCH LOOSE ENDS & WEATHER EVENTS (GM ONLY) -->
-        <section class="gm-dash-card gm-dash-card--wide gm-dash-card--c">
-          <div class="gm-dash-card-head">
-            <div>
-              <h4>The Unraveling — Branch Loose Ends &amp; Weather Events</h4>
-              <span class="gm-dash-head-sub">Check Branch Loose Ends prior to every mission to set Starting Chaos, cumulative Branch Restrictions, and d20 Weather Events</span>
+            <div class="unr-top-bar">
+              <div class="unr-counter-box">
+                <span class="gm-dash-lbl unr-dash-lbl" style="margin-bottom:4px">Branch Loose Ends Total</span>
+                <div class="gm-chaos-controls">
+                  <button type="button" class="btn btn--sm btn--ghost" data-ble-delta="-1">−1</button>
+                  <input type="number" min="0" max="999" id="dashBranchLooseEndsInput" class="gm-chaos-num gm-chaos-num--red" value="${branchLE}" />
+                  <button type="button" class="btn btn--sm btn--outline-red" data-ble-delta="1">+1</button>
+                  <button type="button" class="btn btn--sm btn--outline-red" data-ble-delta="7" title="Each time an Anomaly escapes, add 7 Loose Ends">+7 Escaped</button>
+                </div>
+              </div>
+              <div class="unr-tier-readout">
+                <div class="unr-stat-pill unr-stat-pill--blue">
+                  <span>Starting Chaos</span>
+                  <strong>${escapeHtml(currentTier.chaos)}</strong>
+                </div>
+                <div class="unr-stat-pill unr-stat-pill--gold">
+                  <span>Weather Events (d20)</span>
+                  <strong>${escapeHtml(currentTier.weather)}</strong>
+                </div>
+                <div class="unr-stat-pill">
+                  <span>Threshold Tier</span>
+                  <strong>${currentTier.min}+ / 77</strong>
+                </div>
+              </div>
             </div>
-            <span class="ref-pill ref-pill--red">GM ONLY</span>
+
+            <div class="unr-meter-wrap" aria-label="Branch Unraveling Threshold Progress">
+              <div class="unr-meter-track">
+                <div class="unr-meter-fill" style="width:${meterPct}%"></div>
+              </div>
+              <div class="unr-meter-labels">
+                <span>0 · Clear</span>
+                <span>14 · Rising</span>
+                <span>35 · Severe</span>
+                <span>56 · Critical</span>
+                <span>77 · Unraveling</span>
+              </div>
+            </div>
+
+            <div class="unr-active-restrictions">
+              <div class="gm-dash-subhead" style="margin-top:0;color:var(--red)">Active Cumulative Branch Restrictions</div>
+              ${
+                activeRestrictions.length
+                  ? `<ul class="unr-restriction-list">${activeRestrictions
+                      .map((t) => `<li><strong>${t.min}+ LE:</strong> ${escapeHtml(t.restriction)}</li>`)
+                      .join("")}</ul>`
+                  : `<p class="muted" style="font-size:12.5px">No Branch Restrictions active yet below 7 Loose Ends.</p>`
+              }
+            </div>
+
+            <details class="unr-details-drawer">
+              <summary>View Full Branch Restrictions Threshold Table (0–77)</summary>
+              <div class="unr-table-wrap" style="margin-top:10px">
+                <table class="unr-table">
+                  <thead>
+                    <tr>
+                      <th>Loose Ends</th>
+                      <th>Starting Chaos</th>
+                      <th>Weather Events</th>
+                      <th>Branch Restrictions (Cumulative)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${tiers
+                      .map(
+                        (t, idx) => `
+                      <tr class="${idx === currentTierIdx ? "is-current-tier" : idx < currentTierIdx ? "is-active-tier" : ""}">
+                        <td><strong>${t.min}</strong></td>
+                        <td><strong style="color:var(--blue)">${escapeHtml(t.chaos)}</strong></td>
+                        <td><strong>${escapeHtml(t.weather)}</strong></td>
+                        <td>${escapeHtml(t.restriction)}</td>
+                      </tr>
+                    `
+                      )
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+
+          <!-- CAMPAIGN LOOSE ENDS ORIGIN LEDGER -->
+          <section class="gm-dash-card gm-dash-card--wide gm-dash-card--r">
+            <div class="gm-dash-card-head">
+              <div>
+                <h4>Campaign Loose Ends Origin Ledger</h4>
+                <span class="gm-dash-head-sub">Audit where and what Loose Ends were created inside each Mission, plus general cross-mission notes.</span>
+              </div>
+              <button type="button" class="btn btn--sm btn--outline-yellow" id="btnDashAddLooseEnd">+ Add General Note</button>
+            </div>
+
+            <div class="gm-ledger-section">
+              <div class="gm-dash-subhead" style="margin-top:0">Recorded Inside Missions (${missionLedgerItems.length})</div>
+              ${
+                missionLedgerItems.length
+                  ? `<div class="gm-ledger-grid">${missionLedgerItems
+                      .map(({ misId, misLabel, le, leIdx }) => {
+                        const cnt = Math.max(0, parseInt(le.count, 10) || 0);
+                        return `
+                      <div class="gm-ledger-row ${le.mitigated ? "is-mitigated" : ""}">
+                        <div class="gm-ledger-main">
+                          <div class="gm-ledger-badges">
+                            <span class="ref-pill ref-pill--blue">${escapeHtml(misLabel)}</span>
+                            <span class="ref-pill ref-pill--gold">+${cnt} LE</span>
+                            ${le.mitigated ? `<span class="ref-pill">Mitigated</span>` : ""}
+                            ${le.syncedToBranch ? `<span class="ref-pill ref-pill--red">Synced (+${le.syncedAmount || cnt})</span>` : ""}
+                          </div>
+                          <strong>${escapeHtml(le.title || "Untitled Loose End")}</strong>
+                          ${le.detail ? `<p>${escapeHtml(le.detail)}</p>` : ""}
+                        </div>
+                        <div class="gm-ledger-actions">
+                          <button type="button" class="btn btn--sm btn--ghost" data-jump-mission-le="${escapeHtml(misId)}">Open Mission →</button>
+                        </div>
+                      </div>
+                    `;
+                      })
+                      .join("")}</div>`
+                  : `<p class="muted" style="font-size:12.5px">No per-mission Loose Ends logged yet. Log them inside any Mission under <strong>Loose Ends &amp; Rewards</strong> to see their exact origin here.</p>`
+              }
+            </div>
+
+            <div class="gm-ledger-section">
+              <div class="gm-dash-subhead">General Campaign Loose End Notes (${d.looseEnds.length})</div>
+              <div class="gm-dash-loc-grid">
+                ${
+                  d.looseEnds.length
+                    ? d.looseEnds
+                        .map(
+                          (l, idx) => `
+                      <div class="gm-dash-item gm-dash-item--r ${l.resolved ? "is-resolved" : ""}">
+                        <div class="gm-dash-item-top">
+                          <label class="gm-dash-check">
+                            <input type="checkbox" data-dash-arr="looseEnds" data-idx="${idx}" data-key="resolved" ${l.resolved ? "checked" : ""} />
+                            <span>Resolved</span>
+                          </label>
+                          <input type="text" style="flex:1;font-weight:700" data-dash-arr="looseEnds" data-idx="${idx}" data-key="title" value="${escapeHtml(l.title)}" placeholder="Witness, leak, or unanswered Anomaly trace..." />
+                          <button type="button" class="card-remove-btn" data-dash-remove="looseEnds" data-idx="${idx}" title="Remove">×</button>
+                        </div>
+                        <textarea rows="2" data-dash-arr="looseEnds" data-idx="${idx}" data-key="detail" placeholder="Mundane cover story, Agency cleanup needed, or ripple effect...">${escapeHtml(l.detail)}</textarea>
+                      </div>
+                    `
+                        )
+                        .join("")
+                    : `<p class="muted" style="font-size:12.5px;grid-column:1/-1">No general campaign Loose End notes recorded.</p>`
+                }
+              </div>
+            </div>
+          </section>
+
+          <!-- WEATHER EVENTS CHART (1-20) -->
+          <section class="gm-dash-card gm-dash-card--wide gm-dash-card--ink">
+            <div class="gm-dash-card-head">
+              <div>
+                <h4>Weather Events Chart (d20: 1–20)</h4>
+                <span class="gm-dash-head-sub">1st roll = Xa (Initial), 2nd roll = Xb (Increased), 3rd roll = Xc (Extreme). Multiples of 3 trigger Agency Cleanup.</span>
+              </div>
+              <div class="unr-filter-pills">
+                <button type="button" class="btn btn--sm ${gmWeatherFilter === "all" ? "btn--primary" : "btn--ghost"}" data-we-filter="all">All (1–20)</button>
+                <button type="button" class="btn btn--sm ${gmWeatherFilter === "active" ? "btn--primary" : "btn--ghost"}" data-we-filter="active">Active (${activeWeatherCount})</button>
+                <button type="button" class="btn btn--sm ${gmWeatherFilter === "cleanup" ? "btn--primary" : "btn--ghost"}" data-we-filter="cleanup">Cleanup (÷3)</button>
+              </div>
+            </div>
+            <div class="unr-weather-grid">${weatherGridHtml}</div>
+          </section>
+        </div>
+      `;
+    } else {
+      // Missions Workspace Mode
+      container.innerHTML = `
+        <div class="gm-view-anim">
+          <!-- MISSION SELECTOR RAIL -->
+          <div class="gm-mission-bar">
+            <div class="gm-mission-pills" role="tablist" aria-label="Game Missions">
+              ${d.missions
+                .map((mis, i) => {
+                  const misTitle = mis.caseTitle.trim() || mis.name || `Mission ${i + 1}`;
+                  const misLeCount = (mis.missionLooseEnds || []).filter((x) => !x.mitigated).length;
+                  return `
+                    <button type="button" class="gm-mission-pill ${mis.id === m.id ? "is-active" : ""}" data-select-mission="${escapeHtml(mis.id)}">
+                      <span class="gm-mission-idx">${String(i + 1).padStart(2, "0")}</span>
+                      <span>${escapeHtml(misTitle)}</span>
+                      <span class="gm-mission-mini-chaos">${mis.chaosPool || 0}⚡</span>
+                      ${misLeCount > 0 ? `<span class="gm-mission-mini-le">${misLeCount} LE</span>` : ""}
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+            <div class="gm-mission-actions">
+              <button type="button" class="btn btn--sm btn--outline-blue" id="btnAddMission">+ New Mission</button>
+              ${d.missions.length > 1 ? `<button type="button" class="btn btn--sm btn--danger-ghost" id="btnDeleteMission">Delete Mission</button>` : ""}
+            </div>
           </div>
 
-          <div class="unr-top-bar">
-            <div class="unr-counter-box">
-              <span class="gm-dash-lbl" style="margin-bottom:4px">Branch Loose Ends Total</span>
+          <!-- FOCUSED MISSION COMMAND STRIP (BLUE CHAOS POOL) -->
+          <div class="gm-cmd-strip">
+            <div class="gm-cmd-meta">
+              <label class="gm-dash-field">
+                <span>Case / Mission Title</span>
+                <input type="text" data-dash-field="caseTitle" value="${escapeHtml(m.caseTitle)}" placeholder="e.g. Case #408: Caddy Corner" />
+              </label>
+              <label class="gm-dash-field">
+                <span>Mission Phase</span>
+                <select data-dash-field="missionPhase">
+                  ${phases.map((p) => `<option value="${escapeHtml(p)}" ${m.missionPhase === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+                </select>
+              </label>
+              <div class="gm-cmd-carryover-row">
+                <span class="gm-carryover-note">Carryover Branch Total: <strong>${branchLE} LE</strong> · Starting Chaos: <strong style="color:var(--blue)">${escapeHtml(currentTier.chaos)}</strong></span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  ${
+                    startingChaosNum > 0
+                      ? `<button type="button" class="btn btn--sm btn--outline-blue" id="btnApplyBranchStartingChaos">Set Pool to ${startingChaosNum}</button>`
+                      : ""
+                  }
+                  <button type="button" class="btn btn--sm btn--ghost" id="btnJumpToUnraveling">Manage Loose Ends &amp; Weather →</button>
+                </div>
+              </div>
+            </div>
+            <div class="gm-chaos-bar gm-chaos-bar--compact gm-chaos-bar--blue">
+              <div class="gm-chaos-head-row">
+                <span class="gm-dash-lbl gm-dash-lbl--blue" style="margin-bottom:0">Mission Chaos Pool</span>
+                <span class="ref-pill ref-pill--blue">ANOMALY POOL</span>
+              </div>
               <div class="gm-chaos-controls">
-                <button type="button" class="btn btn--sm btn--ghost" data-ble-delta="-1">−1</button>
-                <input type="number" min="0" max="999" id="dashBranchLooseEndsInput" class="gm-chaos-num" value="${branchLE}" />
-                <button type="button" class="btn btn--sm btn--outline-red" data-ble-delta="1">+1</button>
-                <button type="button" class="btn btn--sm btn--outline-red" data-ble-delta="7" title="Each time an Anomaly escapes, add 7 Loose Ends">+7 Escaped</button>
-              </div>
-            </div>
-            <div class="unr-tier-readout">
-              <div class="unr-stat-pill">
-                <span>Starting Chaos</span>
-                <strong>${escapeHtml(currentTier.chaos)}</strong>
-              </div>
-              <div class="unr-stat-pill">
-                <span>Weather Events (d20)</span>
-                <strong>${escapeHtml(currentTier.weather)}</strong>
-              </div>
-              <div class="unr-stat-pill">
-                <span>Current Threshold</span>
-                <strong>${currentTier.min}+ LE</strong>
+                <button type="button" class="btn btn--sm btn--ghost" id="btnChaosDec">−1</button>
+                <input type="number" min="0" max="999" id="dashChaosInput" class="gm-chaos-num gm-chaos-num--blue" value="${m.chaosPool}" />
+                <button type="button" class="btn btn--sm btn--outline-blue" id="btnChaosInc">+1</button>
+                <button type="button" class="btn btn--sm btn--outline-blue" id="btnChaosPlus3">+3</button>
+                <button type="button" class="btn btn--sm btn--ghost" id="btnChaosReset">Reset 0</button>
               </div>
             </div>
           </div>
 
-          <div class="unr-table-wrap">
-            <table class="unr-table">
-              <thead>
-                <tr>
-                  <th>Loose Ends</th>
-                  <th>Starting Chaos</th>
-                  <th>Weather Events</th>
-                  <th>Branch Restrictions (Cumulative)</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${tiers
-                  .map(
-                    (t, idx) => `
-                  <tr class="${idx === currentTierIdx ? "is-current-tier" : idx < currentTierIdx ? "is-active-tier" : ""}">
-                    <td><strong>${t.min}</strong></td>
-                    <td><strong>${escapeHtml(t.chaos)}</strong></td>
-                    <td><strong>${escapeHtml(t.weather)}</strong></td>
-                    <td>${escapeHtml(t.restriction)}</td>
-                  </tr>
-                `
-                  )
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
-
-          <div class="unr-weather-head">
-            <div>
-              <strong>Weather Events Chart (Roll d20 during Prep)</strong>
-              <span class="muted" style="font-size:12px;display:block">1st roll = Xa (Initial), 2nd roll = Xb (Increased), 3rd roll = Xc (Extreme). Multiples of 3 immediately remove Loose Ends.</span>
-            </div>
-            <div class="unr-filter-pills">
-              <button type="button" class="btn btn--sm ${gmWeatherFilter === "all" ? "btn--primary" : "btn--ghost"}" data-we-filter="all">All (1–20)</button>
-              <button type="button" class="btn btn--sm ${gmWeatherFilter === "active" ? "btn--primary" : "btn--ghost"}" data-we-filter="active">Active Only</button>
-            </div>
-          </div>
-          <div class="unr-weather-grid">${weatherGridHtml}</div>
-        </section>
-
-        <section class="gm-dash-card gm-dash-card--wide gm-dash-card--ink">
-          <div class="gm-dash-card-head">
-            <h4>Locations, Key NPCs &amp; GM Prep Notes</h4>
-            <button type="button" class="btn btn--sm btn--ghost" id="btnDashAddLoc">+ Add Location / NPC</button>
-          </div>
-          <div class="gm-dash-loc-grid">
-            ${
-              m.locationsNpcs.length
-                ? m.locationsNpcs
-                    .map(
-                      (x, idx) => `
-                  <div class="gm-dash-item">
-                    <div class="gm-dash-item-top">
-                      <input type="text" style="flex:1;font-weight:700" data-dash-arr="locationsNpcs" data-idx="${idx}" data-key="name" value="${escapeHtml(x.name)}" placeholder="NPC or Location name..." />
-                      <input type="text" style="flex:0.8" data-dash-arr="locationsNpcs" data-idx="${idx}" data-key="role" value="${escapeHtml(x.role)}" placeholder="Role / Connection / Zone" />
-                      <button type="button" class="card-remove-btn" data-dash-remove="locationsNpcs" data-idx="${idx}" title="Remove">×</button>
-                    </div>
-                    <textarea rows="2" data-dash-arr="locationsNpcs" data-idx="${idx}" data-key="notes" placeholder="Motives, secrets, mundane cover, or scene cues...">${escapeHtml(x.notes)}</textarea>
-                  </div>
-                `
-                    )
-                    .join("")
-                : `<p class="muted" style="font-size:12.5px;grid-column:1/-1">No Locations or NPCs added yet.</p>`
-            }
-          </div>
-          <label class="gm-dash-field" style="margin-top:10px">
-            <span>Session Prep &amp; GM Scratchpad</span>
-            <textarea rows="4" data-dash-field="prepNotes" placeholder="Opening scene, twists, Reality Trigger reminders, end-of-mission notes...">${escapeHtml(m.prepNotes)}</textarea>
-          </label>
-        </section>
-      </div>
-    `;
-
-    const rewardsSectionHtml = `
-      <div class="gm-dash-grid">
-        <section class="gm-dash-card gm-dash-card--c">
-          <div class="gm-dash-card-head">
-            <div>
-              <h4>Vault Requisitions</h4>
-              <span class="gm-dash-head-sub">Agency-issued mission rewards — grant directly to a player sheet</span>
-            </div>
-            <button type="button" class="btn btn--sm btn--outline-red" id="btnDashAddVaultReq">+ Add Requisition</button>
-          </div>
-          <div class="gm-dash-list">
-            ${
-              m.vaultRequisitions.length
-                ? m.vaultRequisitions
-                    .map(
-                      (vr, idx) => `
-                  <div class="gm-dash-item gm-dash-item--c">
-                    <div class="gm-dash-item-top">
-                      <input type="text" style="flex:1;font-weight:800" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="name" value="${escapeHtml(vr.name)}" placeholder="Requisition Name (e.g. Wire Pals)" />
-                      <input type="text" style="max-width:130px" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="cost" value="${escapeHtml(vr.cost)}" placeholder="Cost (e.g. 6 / set)" />
-                      <button type="button" class="card-remove-btn" data-dash-remove="vaultRequisitions" data-idx="${idx}" title="Remove">×</button>
-                    </div>
-                    <textarea rows="3" data-dash-arr="vaultRequisitions" data-idx="${idx}" data-key="effect" placeholder="How the requisition works, limitations, and Agency dashboard access...">${escapeHtml(vr.effect)}</textarea>
-                    <div class="gm-grant-row">
-                      <select class="quick-select" data-grant-select="requisition-${idx}" aria-label="Choose agent to grant requisition">${rosterOptionsHtml}</select>
-                      <button type="button" class="btn btn--sm btn--outline-red" data-grant-kind="requisition" data-grant-idx="${idx}" ${roster.length ? "" : "disabled"}>+ Grant to Agent</button>
-                    </div>
-                  </div>
-                `
-                    )
-                    .join("")
-                : `<p class="muted" style="font-size:12.5px">No Vault Requisitions added yet.</p>`
-            }
-          </div>
-        </section>
-
-        <section class="gm-dash-card gm-dash-card--a">
-          <div class="gm-dash-card-head">
-            <div>
-              <h4>Anomaly Abilities</h4>
-              <span class="gm-dash-head-sub">Unlockable Anomaly powers — grant directly to a player sheet</span>
-            </div>
-            <button type="button" class="btn btn--sm btn--outline-blue" id="btnDashAddAbility">+ Add Ability</button>
-          </div>
-          <div class="gm-dash-list">
-            ${
-              m.missionAbilities.length
-                ? m.missionAbilities
-                    .map(
-                      (ma, idx) => `
-                  <div class="gm-dash-item gm-dash-item--a">
-                    <div class="gm-dash-item-top">
-                      <input type="text" style="flex:1;font-weight:800" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="name" value="${escapeHtml(ma.name)}" placeholder="Ability Name (e.g. Sympathetic Vibration)" />
-                      <button type="button" class="card-remove-btn" data-dash-remove="missionAbilities" data-idx="${idx}" title="Remove">×</button>
-                    </div>
-                    <input type="text" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="triggerQuality" value="${escapeHtml(ma.triggerQuality)}" placeholder="Trigger & Quality (e.g. Touch anything and roll Attentiveness)" />
-                    <label class="gm-dash-field">
-                      <span style="color:var(--blue)">✓ On a success</span>
-                      <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="success" placeholder="Success effect...">${escapeHtml(ma.success)}</textarea>
-                    </label>
-                    <label class="gm-dash-field">
-                      <span style="color:var(--blue)">★ On every third 3 / Bonus</span>
-                      <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="bonus" placeholder="Bonus options...">${escapeHtml(ma.bonus)}</textarea>
-                    </label>
-                    <label class="gm-dash-field">
-                      <span style="color:var(--red)">✕ On a failure</span>
-                      <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="failure" placeholder="Failure consequence...">${escapeHtml(ma.failure)}</textarea>
-                    </label>
-                    <div class="gm-grant-row">
-                      <select class="quick-select" data-grant-select="ability-${idx}" aria-label="Choose agent to grant ability">${rosterOptionsHtml}</select>
-                      <button type="button" class="btn btn--sm btn--outline-blue" data-grant-kind="ability" data-grant-idx="${idx}" ${roster.length ? "" : "disabled"}>+ Grant to Agent</button>
-                    </div>
-                  </div>
-                `
-                    )
-                    .join("")
-                : `<p class="muted" style="font-size:12.5px">No mission-specific Anomaly Abilities added yet.</p>`
-            }
-          </div>
-        </section>
-      </div>
-    `;
-
-    container.innerHTML = `
-      <!-- MISSION SWITCHER BAR -->
-      <div class="gm-mission-bar">
-        <div class="gm-mission-pills" role="tablist" aria-label="Game Missions">
-          ${d.missions
-            .map(
-              (mis, i) => `
-            <button type="button" class="gm-mission-pill ${mis.id === m.id ? "is-active" : ""}" data-select-mission="${escapeHtml(mis.id)}">
-              <span>${escapeHtml(mis.caseTitle.trim() || mis.name || `Mission ${i + 1}`)}</span>
+          <!-- CONCISE 4-TAB MISSION SUB-NAV -->
+          <div class="gm-dash-tabs" role="tablist" aria-label="Mission Sections">
+            <button type="button" class="gm-dash-tab gm-dash-tab--a ${tab === "chaos" ? "is-active" : ""}" data-gm-dash-tab="chaos">
+              Chaos &amp; Objectives <span class="gm-tab-count">${m.chaosEffects.length}</span>
             </button>
-          `
-            )
-            .join("")}
-        </div>
-        <div class="gm-mission-actions">
-          <button type="button" class="btn btn--sm btn--outline-blue" id="btnAddMission">+ New Mission</button>
-          ${d.missions.length > 1 ? `<button type="button" class="btn btn--sm btn--danger-ghost" id="btnDeleteMission">Delete Mission</button>` : ""}
-        </div>
-      </div>
-
-      <!-- ALWAYS-VISIBLE GM COMMAND STRIP -->
-      <div class="gm-cmd-strip">
-        <div class="gm-cmd-meta">
-          <label class="gm-dash-field">
-            <span>Case / Mission Title</span>
-            <input type="text" data-dash-field="caseTitle" value="${escapeHtml(m.caseTitle)}" placeholder="e.g. Case #408: Caddy Corner" />
-          </label>
-          <label class="gm-dash-field">
-            <span>Mission Phase</span>
-            <select data-dash-field="missionPhase">
-              ${phases.map((p) => `<option value="${escapeHtml(p)}" ${m.missionPhase === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
-            </select>
-          </label>
-        </div>
-        <div class="gm-chaos-bar gm-chaos-bar--compact">
-          <div class="gm-chaos-head-row">
-            <span class="gm-dash-lbl" style="margin-bottom:0">Mission Chaos Pool</span>
-            <div class="gm-cmd-pills">
-              <span class="ref-pill ref-pill--red">Branch LE: ${branchLE}</span>
-              <span class="ref-pill ref-pill--gold">${openLooseEnds} Logged</span>
-            </div>
+            <button type="button" class="gm-dash-tab gm-dash-tab--a ${tab === "anomaly" ? "is-active" : ""}" data-gm-dash-tab="anomaly">
+              Anomaly Dossier
+            </button>
+            <button type="button" class="gm-dash-tab gm-dash-tab--r ${tab === "briefing" ? "is-active" : ""}" data-gm-dash-tab="briefing">
+              Briefing &amp; Scenes
+            </button>
+            <button type="button" class="gm-dash-tab gm-dash-tab--r ${tab === "fallout" ? "is-active" : ""}" data-gm-dash-tab="fallout">
+              Loose Ends &amp; Rewards <span class="gm-tab-count">${m.missionLooseEnds.length + m.vaultRequisitions.length + m.missionAbilities.length}</span>
+            </button>
           </div>
-          <div class="gm-chaos-controls">
-            <button type="button" class="btn btn--sm btn--ghost" id="btnChaosDec">−1</button>
-            <input type="number" min="0" max="999" id="dashChaosInput" class="gm-chaos-num" value="${m.chaosPool}" />
-            <button type="button" class="btn btn--sm btn--outline-red" id="btnChaosInc">+1</button>
-            <button type="button" class="btn btn--sm btn--outline-red" id="btnChaosPlus3">+3</button>
-            <button type="button" class="btn btn--sm btn--ghost" id="btnChaosReset">Reset 0</button>
+
+          <div class="gm-dash-tab-body gm-view-anim">
+            ${tab === "chaos" ? chaosObjectivesHtml : ""}
+            ${tab === "anomaly" ? anomalySectionHtml : ""}
+            ${tab === "briefing" ? briefingSectionHtml : ""}
+            ${tab === "fallout" ? missionFalloutRewardsHtml : ""}
           </div>
         </div>
-      </div>
-
-      <!-- GM DASHBOARD SUB-TAB BAR -->
-      <div class="gm-dash-tabs" role="tablist" aria-label="GM Dashboard Sections">
-        <button type="button" class="gm-dash-tab gm-dash-tab--c ${tab === "live" ? "is-active" : ""}" data-gm-dash-tab="live">
-          Live Session <span class="gm-tab-count">${m.chaosEffects.length + openLooseEnds}</span>
-        </button>
-        <button type="button" class="gm-dash-tab gm-dash-tab--a ${tab === "anomaly" ? "is-active" : ""}" data-gm-dash-tab="anomaly">
-          Anomaly Profile
-        </button>
-        <button type="button" class="gm-dash-tab gm-dash-tab--r ${tab === "prep" ? "is-active" : ""}" data-gm-dash-tab="prep">
-          Pre-Investigation &amp; Prep
-        </button>
-        <button type="button" class="gm-dash-tab gm-dash-tab--c ${tab === "rewards" ? "is-active" : ""}" data-gm-dash-tab="rewards">
-          Rewards &amp; Unlocks <span class="gm-tab-count">${m.vaultRequisitions.length + m.missionAbilities.length}</span>
-        </button>
-        <button type="button" class="gm-dash-tab ${tab === "all" ? "is-active" : ""}" data-gm-dash-tab="all" style="margin-left:auto">
-          View All
-        </button>
-      </div>
-
-      <div class="gm-dash-tab-body">
-        ${showAll || tab === "live" ? liveSectionHtml : ""}
-        ${showAll || tab === "anomaly" ? anomalySectionHtml : ""}
-        ${showAll || tab === "prep" ? prepSectionHtml : ""}
-        ${showAll || tab === "rewards" ? rewardsSectionHtml : ""}
-      </div>
-    `;
+      `;
+    }
 
     // Bind Mission switcher & add/delete
     container.querySelectorAll("[data-select-mission]").forEach((btn) => {
@@ -6622,16 +7184,17 @@
         const created = createDefaultMission(nextNum);
         gmDashboardState.missions.push(created);
         gmDashboardState.activeMissionId = created.id;
+        gmDashActiveTab = "chaos";
         renderGmDashboard();
         scheduleGmDashboardSave(true);
-        showToast(`Created ${created.name}.`);
+        showToast(`Created ${created.name} (isolated from previous Missions).`);
       });
     }
     const btnDelMis = document.getElementById("btnDeleteMission");
     if (btnDelMis) {
       btnDelMis.addEventListener("click", () => {
         if (gmDashboardState.missions.length <= 1) return;
-        if (!confirm(`Delete "${m.caseTitle.trim() || m.name}"? Game-wide Loose Ends & Weather Events will remain.`)) return;
+        if (!confirm(`Delete "${m.caseTitle.trim() || m.name}"? Carryover Branch Loose Ends & Weather Events will remain.`)) return;
         gmDashboardState.missions = gmDashboardState.missions.filter((x) => x.id !== m.id);
         gmDashboardState.activeMissionId = gmDashboardState.missions[0].id;
         renderGmDashboard();
@@ -6639,6 +7202,34 @@
         showToast("Mission deleted.");
       });
     }
+
+    const btnJumpUnr = document.getElementById("btnJumpToUnraveling");
+    if (btnJumpUnr) {
+      btnJumpUnr.addEventListener("click", () => {
+        gmWorkspaceMode = "unraveling";
+        renderGmDashboard();
+      });
+    }
+    const btnApplyStartChaos = document.getElementById("btnApplyBranchStartingChaos");
+    if (btnApplyStartChaos) {
+      btnApplyStartChaos.addEventListener("click", () => {
+        m.chaosPool = startingChaosNum;
+        renderGmDashboard();
+        scheduleGmDashboardSave(true);
+        showToast(`Set Mission Chaos Pool to Branch Starting Chaos (${startingChaosNum}).`);
+      });
+    }
+
+    // Jump from Campaign Loose Ends Origin Ledger straight to that Mission's Fallout tab
+    container.querySelectorAll("[data-jump-mission-le]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        gmDashboardState.activeMissionId = btn.dataset.jumpMissionLe;
+        gmWorkspaceMode = "missions";
+        gmDashActiveTab = "fallout";
+        renderGmDashboard();
+        scheduleGmDashboardSave(true);
+      });
+    });
 
     // Bind Grant to Agent buttons
     container.querySelectorAll("[data-grant-kind]").forEach((btn) => {
@@ -6658,6 +7249,30 @@
       btn.addEventListener("click", () => {
         gmDashActiveTab = btn.dataset.gmDashTab;
         renderGmDashboard();
+      });
+    });
+
+    // Bind Mission Loose Ends Sync -> Branch Loose Ends
+    container.querySelectorAll("[data-mle-sync]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.mleSync, 10);
+        const item = m.missionLooseEnds[idx];
+        if (!item) return;
+        const cnt = Math.max(0, parseInt(item.count, 10) || 0);
+        if (item.syncedToBranch) {
+          const prevAmt = Math.max(0, parseInt(item.syncedAmount, 10) || cnt);
+          gmDashboardState.branchLooseEnds = Math.max(0, (gmDashboardState.branchLooseEnds || 0) - prevAmt);
+          item.syncedToBranch = false;
+          item.syncedAmount = 0;
+          showToast(`Removed +${prevAmt} from Branch Loose Ends.`);
+        } else if (!item.mitigated && cnt > 0) {
+          gmDashboardState.branchLooseEnds = Math.min(999, (gmDashboardState.branchLooseEnds || 0) + cnt);
+          item.syncedToBranch = true;
+          item.syncedAmount = cnt;
+          showToast(`Synced +${cnt} Loose End(s) to persistent Branch Total.`);
+        }
+        renderGmDashboard();
+        scheduleGmDashboardSave(true);
       });
     });
 
@@ -6716,6 +7331,8 @@
       chaosInput.addEventListener("input", () => {
         const val = parseInt(chaosInput.value, 10);
         m.chaosPool = Number.isFinite(val) && val >= 0 ? Math.min(999, val) : 0;
+        const activeMini = container.querySelector(`.gm-mission-pill[data-select-mission="${m.id}"] .gm-mission-mini-chaos`);
+        if (activeMini) activeMini.textContent = `${m.chaosPool}⚡`;
         scheduleGmDashboardSave(false);
       });
     }
@@ -6739,21 +7356,30 @@
     const getListOwner = (key) => (key === "looseEnds" ? gmDashboardState : m);
 
     // Bind Add item buttons
-    const bindAdd = (id, key, template) => {
+    const bindAdd = (id, key, makeTemplate) => {
       const btn = document.getElementById(id);
       if (!btn) return;
       btn.addEventListener("click", () => {
-        getListOwner(key)[key].push({ ...template });
+        getListOwner(key)[key].push(makeTemplate());
         renderGmDashboard();
         scheduleGmDashboardSave(true);
       });
     };
-    bindAdd("btnDashAddOptObj", "optionalObjectives", { text: "", reward: "", done: false });
-    bindAdd("btnDashAddChaosEffect", "chaosEffects", { cost: "", name: "", effect: "", introduced: false });
-    bindAdd("btnDashAddVaultReq", "vaultRequisitions", { name: "", cost: "", effect: "" });
-    bindAdd("btnDashAddAbility", "missionAbilities", { name: "", triggerQuality: "", success: "", bonus: "", failure: "" });
-    bindAdd("btnDashAddLooseEnd", "looseEnds", { title: "", detail: "", resolved: false });
-    bindAdd("btnDashAddLoc", "locationsNpcs", { name: "", role: "", notes: "" });
+    bindAdd("btnDashAddOptObj", "optionalObjectives", () => ({ text: "", reward: "", done: false }));
+    bindAdd("btnDashAddChaosEffect", "chaosEffects", () => ({ cost: "", name: "", effect: "", introduced: false }));
+    bindAdd("btnDashAddVaultReq", "vaultRequisitions", () => ({ name: "", cost: "", effect: "" }));
+    bindAdd("btnDashAddAbility", "missionAbilities", () => ({ name: "", triggerQuality: "", success: "", bonus: "", failure: "" }));
+    bindAdd("btnDashAddLooseEnd", "looseEnds", () => ({ title: "", detail: "", resolved: false }));
+    bindAdd("btnDashAddMissionLE", "missionLooseEnds", () => ({
+      id: nextClientId("mle"),
+      title: "",
+      count: 1,
+      detail: "",
+      mitigated: false,
+      syncedToBranch: false,
+      syncedAmount: 0
+    }));
+    bindAdd("btnDashAddLoc", "locationsNpcs", () => ({ name: "", role: "", notes: "" }));
 
     // Bind scalar fields (mutate active mission in place without wiping DOM focus)
     container.querySelectorAll("[data-dash-field]").forEach((el) => {
@@ -6761,7 +7387,7 @@
       el.addEventListener(evt, () => {
         m[el.dataset.dashField] = el.value;
         if (el.dataset.dashField === "caseTitle") {
-          const activePill = container.querySelector(`.gm-mission-pill[data-select-mission="${m.id}"] span`);
+          const activePill = container.querySelector(`.gm-mission-pill[data-select-mission="${m.id}"] span:nth-child(2)`);
           if (activePill) activePill.textContent = el.value.trim() || m.name;
         }
         scheduleGmDashboardSave(evt === "change");
@@ -6771,13 +7397,34 @@
     // Bind array fields
     container.querySelectorAll("[data-dash-arr]").forEach((el) => {
       const isCheck = el.type === "checkbox";
-      const evt = isCheck || el.tagName === "SELECT" ? "change" : "input";
+      const isNum = el.type === "number";
+      const evt = isCheck || el.tagName === "SELECT" || isNum ? "change" : "input";
       el.addEventListener(evt, () => {
-        const list = getListOwner(el.dataset.dashArr)[el.dataset.dashArr];
+        const listName = el.dataset.dashArr;
+        const list = getListOwner(listName)[listName];
         const idx = parseInt(el.dataset.idx, 10);
         if (!list || !list[idx]) return;
-        list[idx][el.dataset.key] = isCheck ? el.checked : el.value;
-        if (isCheck || el.tagName === "SELECT") {
+        const key = el.dataset.key;
+        if (isCheck) {
+          list[idx][key] = el.checked;
+          if (listName === "missionLooseEnds" && key === "mitigated" && el.checked && list[idx].syncedToBranch) {
+            const prevAmt = Math.max(0, parseInt(list[idx].syncedAmount, 10) || parseInt(list[idx].count, 10) || 0);
+            gmDashboardState.branchLooseEnds = Math.max(0, (gmDashboardState.branchLooseEnds || 0) - prevAmt);
+            list[idx].syncedToBranch = false;
+            list[idx].syncedAmount = 0;
+          }
+        } else if (isNum) {
+          const nextNum = Math.max(0, parseInt(el.value, 10) || 0);
+          list[idx][key] = nextNum;
+          if (listName === "missionLooseEnds" && key === "count" && list[idx].syncedToBranch) {
+            const prevAmt = Math.max(0, parseInt(list[idx].syncedAmount, 10) || 0);
+            gmDashboardState.branchLooseEnds = Math.max(0, Math.min(999, (gmDashboardState.branchLooseEnds || 0) - prevAmt + nextNum));
+            list[idx].syncedAmount = nextNum;
+          }
+        } else {
+          list[idx][key] = el.value;
+        }
+        if (isCheck || el.tagName === "SELECT" || isNum) {
           renderGmDashboard();
           scheduleGmDashboardSave(true);
         } else {
@@ -6789,9 +7436,14 @@
     // Bind remove buttons
     container.querySelectorAll("[data-dash-remove]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const list = getListOwner(btn.dataset.dashRemove)[btn.dataset.dashRemove];
+        const listName = btn.dataset.dashRemove;
+        const list = getListOwner(listName)[listName];
         const idx = parseInt(btn.dataset.idx, 10);
         if (list && idx >= 0 && idx < list.length) {
+          if (listName === "missionLooseEnds" && list[idx].syncedToBranch) {
+            const prevAmt = Math.max(0, parseInt(list[idx].syncedAmount, 10) || parseInt(list[idx].count, 10) || 0);
+            gmDashboardState.branchLooseEnds = Math.max(0, (gmDashboardState.branchLooseEnds || 0) - prevAmt);
+          }
           list.splice(idx, 1);
           renderGmDashboard();
           scheduleGmDashboardSave(true);
@@ -6931,6 +7583,9 @@
 
   async function onAuthenticated(user) {
     currentUser = user;
+    gmLobbyOpen = user.role === "gm";
+    gmCreateFormOpen = false;
+    gmWorkspaceMode = "missions";
     enterAuthenticatedWorkspace();
     await Promise.all([refreshCharactersList(), refreshGamesList()]);
 
@@ -6965,16 +7620,30 @@
     const passInput = document.getElementById("authPassword");
     const submitBtn = document.getElementById("btnAuthSubmit");
     const errBox = document.getElementById("authError");
+    const authHeading = document.getElementById("authFormHeading");
+    const authSub = document.getElementById("authFormSub");
 
     const setAuthMode = (mode) => {
       authMode = mode;
       const isReg = mode === "register";
-      if (tabLogin) tabLogin.classList.toggle("is-active", !isReg);
-      if (tabReg) tabReg.classList.toggle("is-active", isReg);
+      if (tabLogin) {
+        tabLogin.classList.toggle("is-active", !isReg);
+        tabLogin.setAttribute("aria-selected", String(!isReg));
+      }
+      if (tabReg) {
+        tabReg.classList.toggle("is-active", isReg);
+        tabReg.setAttribute("aria-selected", String(isReg));
+      }
       if (dispWrap) dispWrap.hidden = !isReg;
       if (roleWrap) roleWrap.hidden = !isReg;
       if (passInput) passInput.setAttribute("autocomplete", isReg ? "new-password" : "current-password");
       if (submitBtn) submitBtn.textContent = isReg ? "Create Account" : "Sign In to Terminal";
+      if (authHeading) authHeading.textContent = isReg ? "Create Agency Account" : "Sign In to Terminal";
+      if (authSub) {
+        authSub.textContent = isReg
+          ? "Register as a Field Agent or General Manager to save synchronized dossiers."
+          : "Access your assigned Field Agent dossiers or General Manager Console.";
+      }
       if (errBox) errBox.hidden = true;
     };
 
@@ -7044,6 +7713,86 @@
       });
     }
 
+    // GM Campaign Hub toggle, back & workspace mode controls
+    const btnToggleCreate = document.getElementById("btnToggleCreateGameForm");
+    const btnCancelCreate = document.getElementById("btnCancelCreateGame");
+    if (btnToggleCreate) {
+      btnToggleCreate.addEventListener("click", () => {
+        gmCreateFormOpen = true;
+        renderGamesControls();
+        const nameInp = document.getElementById("gameNameInput");
+        if (nameInp) nameInp.focus();
+      });
+    }
+    if (btnCancelCreate) {
+      btnCancelCreate.addEventListener("click", () => {
+        gmCreateFormOpen = false;
+        renderGamesControls();
+      });
+    }
+
+    const btnBackLobby = document.getElementById("btnBackToGamesLobby");
+    if (btnBackLobby) {
+      btnBackLobby.addEventListener("click", async () => {
+        await flushGmDashboardSave();
+        gmLobbyOpen = true;
+        gmCreateFormOpen = false;
+        await refreshGamesList();
+      });
+    }
+
+    document.querySelectorAll("#gmWorkspaceModeBar [data-gm-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        gmWorkspaceMode = btn.dataset.gmMode;
+        if (gmWorkspaceMode !== "agents") {
+          renderGmDashboard();
+        } else {
+          syncGmWorkspaceModeUi(true);
+        }
+      });
+    });
+
+    // GM Master Playwalled Archive Search & Code Jump
+    const gmPwInput = document.getElementById("gmPwSearchInput");
+    const gmPwJumpBtn = document.getElementById("btnGmPwJump");
+    const gmPwClearBtn = document.getElementById("btnGmPwClear");
+    if (gmPwJumpBtn && gmPwInput) {
+      gmPwJumpBtn.addEventListener("click", () => {
+        const val = gmPwInput.value.trim();
+        if (!val) {
+          gmPwQuery = "";
+          gmPwJumpHighlightCode = null;
+          renderGmPlaywallArchive();
+          return;
+        }
+        jumpToGmPlaywallCode(val);
+      });
+    }
+    if (gmPwInput) {
+      gmPwInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const val = gmPwInput.value.trim();
+          if (val) jumpToGmPlaywallCode(val);
+        }
+      });
+      gmPwInput.addEventListener("input", () => {
+        gmPwQuery = gmPwInput.value.trim();
+        gmPwJumpHighlightCode = null;
+        renderGmPlaywallArchive();
+      });
+    }
+    if (gmPwClearBtn) {
+      gmPwClearBtn.addEventListener("click", () => {
+        if (gmPwInput) gmPwInput.value = "";
+        gmPwQuery = "";
+        gmPwCategory = "all";
+        gmPwLetter = "A";
+        gmPwJumpHighlightCode = null;
+        renderGmPlaywallArchive();
+      });
+    }
+
     // GM create game
     const btnCreateGame = document.getElementById("btnCreateGame");
     if (btnCreateGame) {
@@ -7059,6 +7808,9 @@
           document.getElementById("gameNameInput").value = "";
           document.getElementById("gameDescInput").value = "";
           activeGameId = res.game.id;
+          gmLobbyOpen = false;
+          gmCreateFormOpen = false;
+          gmWorkspaceMode = "missions";
           renderedDashboardGameId = null;
           await refreshGamesList();
           showToast(`Created game "${res.game.name}" (${res.game.inviteCode})`);
@@ -7116,6 +7868,7 @@
         if (!confirm(`Delete game "${activeGamePayload.game.name}"? Characters will remain intact.`)) return;
         await apiFetch(`/api/games/${encodeURIComponent(activeGamePayload.game.id)}`, { method: "DELETE" });
         activeGameId = null;
+        gmLobbyOpen = true;
         renderedDashboardGameId = null;
         gmDashboardState = null;
         await refreshGamesList();
@@ -7154,7 +7907,7 @@
     if (!rootEl) return;
     const skipTags = new Set(["SCRIPT", "STYLE", "INPUT", "TEXTAREA", "SELECT", "OPTION", "SVG"]);
     const skipClosest =
-      "svg, .num-three, .assessment-panel, .status-progress, .qa-row, .ability-quality-pill, .ability-qa-count, .conn-track-wrap, .custom-tracks-list, .custom-tallies-grid, .wlb-box, .table-opt-btn, .gm-chaos-bar, .unr-stat-pill, .unr-we-num";
+      "svg, .num-three, .assessment-panel, .status-progress, .qa-row, .ability-quality-pill, .ability-qa-count, .conn-track-wrap, .custom-tracks-list, .custom-tallies-grid, .wlb-box, .table-opt-btn, .gm-chaos-bar, .unr-stat-pill, .unr-we-num, .gm-mission-pill, .gm-mode-pill, .invite-code-pill, .gm-le-count-wrap, .unr-meter-labels, .pw-code-badge";
     const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         if (!node.nodeValue || node.nodeValue.indexOf("3") === -1) return NodeFilter.FILTER_REJECT;

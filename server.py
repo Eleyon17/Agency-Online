@@ -728,20 +728,37 @@ class AppHandler(BaseHTTPRequestHandler):
                         """,
                         (user["id"], user["id"]),
                     ).fetchall()
-                    games = [
-                        {
-                            "id": r["id"],
-                            "name": r["name"],
-                            "description": r["description"],
-                            "inviteCode": r["invite_code"] if r["gm_user_id"] == user["id"] else None,
-                            "gmUserId": r["gm_user_id"],
-                            "gmName": r["gm_name"],
-                            "isGm": r["gm_user_id"] == user["id"],
-                            "characterCount": r["character_count"],
-                            "createdAt": r["created_at"],
-                        }
-                        for r in rows
-                    ]
+                    games = []
+                    for r in rows:
+                        is_gm = r["gm_user_id"] == user["id"]
+                        mission_count = None
+                        branch_le = None
+                        if is_gm:
+                            try:
+                                dash = json.loads(r["dashboard_json"] or "{}")
+                            except Exception:
+                                dash = {}
+                            missions_raw = dash.get("missions") if isinstance(dash, dict) else None
+                            mission_count = len(missions_raw) if isinstance(missions_raw, list) and len(missions_raw) > 0 else 1
+                            try:
+                                branch_le = max(0, int((dash.get("branchLooseEnds", 0) if isinstance(dash, dict) else 0) or 0))
+                            except Exception:
+                                branch_le = 0
+                        games.append(
+                            {
+                                "id": r["id"],
+                                "name": r["name"],
+                                "description": r["description"],
+                                "inviteCode": r["invite_code"] if is_gm else None,
+                                "gmUserId": r["gm_user_id"],
+                                "gmName": r["gm_name"],
+                                "isGm": is_gm,
+                                "characterCount": r["character_count"],
+                                "missionCount": mission_count,
+                                "branchLooseEnds": branch_le,
+                                "createdAt": r["created_at"],
+                            }
+                        )
                     self.send_json(200, {"games": games})
                     return
 
