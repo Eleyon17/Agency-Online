@@ -6262,6 +6262,143 @@
     return dash.missions.find((m) => m.id === dash.activeMissionId) || dash.missions[0];
   }
 
+  const DEFAULT_GM_MODE_ORDER = ["missions", "unraveling", "agents"];
+  const DEFAULT_GM_MISSION_TAB_ORDER = ["chaos", "anomaly", "briefing", "fallout"];
+  let gmDragSuppressClickUntil = 0;
+
+  function normalizeTabOrder(rawList, defaults) {
+    const out = [];
+    if (Array.isArray(rawList)) {
+      rawList.forEach((k) => {
+        if (typeof k === "string" && defaults.includes(k) && !out.includes(k)) {
+          out.push(k);
+        }
+      });
+    }
+    defaults.forEach((k) => {
+      if (!out.includes(k)) out.push(k);
+    });
+    return out;
+  }
+
+  function getStoredGmTabOrder(kind, defaults) {
+    try {
+      const uid = currentUser && currentUser.id ? currentUser.id : "default";
+      const raw = localStorage.getItem(`ta_gm_${kind}_order_${uid}`);
+      if (raw) return normalizeTabOrder(JSON.parse(raw), defaults);
+    } catch (e) {}
+    return defaults.slice();
+  }
+
+  function setStoredGmTabOrder(kind, order) {
+    try {
+      const uid = currentUser && currentUser.id ? currentUser.id : "default";
+      localStorage.setItem(`ta_gm_${kind}_order_${uid}`, JSON.stringify(order));
+    } catch (e) {}
+  }
+
+  function bindDraggableTabBar(barEl, itemSelector, getKey, defaults, getOrder, onReorder) {
+    if (!barEl || barEl.dataset.dragBound === "1") return;
+    barEl.dataset.dragBound = "1";
+    let draggedKey = null;
+
+    const clearDropIndicators = () => {
+      barEl.querySelectorAll(itemSelector).forEach((el) => {
+        el.classList.remove("is-drop-before", "is-drop-after", "is-dragging");
+      });
+    };
+
+    const isInsertBefore = (e, targetEl, fromKey, toKey) => {
+      const curFull = normalizeTabOrder(getOrder(), defaults);
+      const fromIdx = fromKey ? curFull.indexOf(fromKey) : -1;
+      const toIdx = toKey ? curFull.indexOf(toKey) : -1;
+      if (fromIdx !== -1 && toIdx !== -1) {
+        if (fromIdx === toIdx + 1) return true;
+        if (fromIdx === toIdx - 1) return false;
+      }
+      const rect = targetEl.getBoundingClientRect();
+      const stackedVertically = barEl.scrollHeight > rect.height * 1.8 && rect.width > barEl.clientWidth * 0.72;
+      return stackedVertically ? e.clientY < rect.top + rect.height / 2 : e.clientX < rect.left + rect.width / 2;
+    };
+
+    barEl.addEventListener("dragstart", (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest(itemSelector) : null;
+      if (!btn || !barEl.contains(btn)) return;
+      draggedKey = getKey(btn);
+      if (!draggedKey) return;
+      btn.classList.add("is-dragging");
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        try {
+          e.dataTransfer.setData("text/plain", draggedKey);
+        } catch (err) {}
+      }
+    });
+
+    barEl.addEventListener("dragover", (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest(itemSelector) : null;
+      if (!btn || !barEl.contains(btn)) return;
+      const overKey = getKey(btn);
+      if (!overKey) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      barEl.querySelectorAll(itemSelector).forEach((el) => {
+        if (el !== btn) el.classList.remove("is-drop-before", "is-drop-after");
+      });
+      if (overKey === draggedKey) {
+        btn.classList.remove("is-drop-before", "is-drop-after");
+        return;
+      }
+      const before = isInsertBefore(e, btn, draggedKey, overKey);
+      btn.classList.toggle("is-drop-before", before);
+      btn.classList.toggle("is-drop-after", !before);
+    });
+
+    barEl.addEventListener("dragleave", (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest(itemSelector) : null;
+      if (btn && (!e.relatedTarget || !btn.contains(e.relatedTarget))) {
+        btn.classList.remove("is-drop-before", "is-drop-after");
+      }
+    });
+
+    barEl.addEventListener("drop", (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest(itemSelector) : null;
+      if (!btn || !barEl.contains(btn)) return;
+      e.preventDefault();
+      let fromKey = draggedKey;
+      if (!fromKey && e.dataTransfer) {
+        try {
+          fromKey = e.dataTransfer.getData("text/plain");
+        } catch (err) {}
+      }
+      const toKey = getKey(btn);
+      const before = isInsertBefore(e, btn, fromKey, toKey);
+      clearDropIndicators();
+      draggedKey = null;
+      gmDragSuppressClickUntil = Date.now() + 180;
+
+      if (!fromKey || !toKey || fromKey === toKey || !defaults.includes(fromKey) || !defaults.includes(toKey)) return;
+      const cur = normalizeTabOrder(getOrder(), defaults).filter((k) => k !== fromKey);
+      const targetIdx = cur.indexOf(toKey);
+      if (targetIdx === -1) return;
+      cur.splice(before ? targetIdx : targetIdx + 1, 0, fromKey);
+      const nextOrder = normalizeTabOrder(cur, defaults);
+
+      // Reorder tab buttons directly in place without DOM flash
+      const anchorNode = Array.from(barEl.children).find((ch) => !ch.matches(itemSelector)) || null;
+      nextOrder.forEach((k) => {
+        const matchBtn = Array.from(barEl.querySelectorAll(itemSelector)).find((el) => getKey(el) === k);
+        if (matchBtn) barEl.insertBefore(matchBtn, anchorNode);
+      });
+      onReorder(nextOrder);
+    });
+
+    barEl.addEventListener("dragend", () => {
+      draggedKey = null;
+      clearDropIndicators();
+    });
+  }
+
   function normalizeGmDashboard(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const num = (v, fallback = 0) => {
@@ -6289,10 +6426,25 @@
         ? src.activeMissionId
         : missions[0].id;
 
+    const modeTabOrder = normalizeTabOrder(
+      Array.isArray(src.modeTabOrder) && src.modeTabOrder.length
+        ? src.modeTabOrder
+        : getStoredGmTabOrder("mode", DEFAULT_GM_MODE_ORDER),
+      DEFAULT_GM_MODE_ORDER
+    );
+    const missionTabOrder = normalizeTabOrder(
+      Array.isArray(src.missionTabOrder) && src.missionTabOrder.length
+        ? src.missionTabOrder
+        : getStoredGmTabOrder("mission", DEFAULT_GM_MISSION_TAB_ORDER),
+      DEFAULT_GM_MISSION_TAB_ORDER
+    );
+
     return {
-      // Game-level persistent trackers (shared across all Missions in this Game)
+      // Game-level persistent trackers & custom GM tab order
       branchLooseEnds: num(src.branchLooseEnds, 0),
       weatherStages,
+      modeTabOrder,
+      missionTabOrder,
       looseEnds: arr(src.looseEnds).map((l) => ({
         title: (l && l.title) || "",
         detail: (l && l.detail) || "",
@@ -6412,6 +6564,22 @@
       if (dashSection) dashSection.hidden = true;
       if (consoleGrid) consoleGrid.hidden = false;
       return;
+    }
+
+    if (modeBar) {
+      const desiredOrder = normalizeTabOrder(
+        (gmDashboardState && gmDashboardState.modeTabOrder) || getStoredGmTabOrder("mode", DEFAULT_GM_MODE_ORDER),
+        DEFAULT_GM_MODE_ORDER
+      );
+      const currentButtons = Array.from(modeBar.querySelectorAll("[data-gm-mode]"));
+      const currentOrder = currentButtons.map((b) => b.dataset.gmMode);
+      if (desiredOrder.join(",") !== currentOrder.join(",")) {
+        const anchorNode = syncBadge && syncBadge.parentNode === modeBar ? syncBadge : null;
+        desiredOrder.forEach((k) => {
+          const btn = modeBar.querySelector(`[data-gm-mode="${k}"]`);
+          if (btn) modeBar.insertBefore(btn, anchorNode);
+        });
+      }
     }
 
     document.querySelectorAll("#gmWorkspaceModeBar [data-gm-mode]").forEach((btn) => {
@@ -6554,7 +6722,12 @@
       renderGmLogsList();
 
       if (!preserveDashboard || renderedDashboardGameId !== game.id) {
+        const isFirstOpenOfGame = renderedDashboardGameId !== game.id;
         gmDashboardState = normalizeGmDashboard(dashboard);
+        if (isFirstOpenOfGame) {
+          gmWorkspaceMode = (gmDashboardState.modeTabOrder && gmDashboardState.modeTabOrder[0]) || "missions";
+          gmDashActiveTab = (gmDashboardState.missionTabOrder && gmDashboardState.missionTabOrder[0]) || "chaos";
+        }
         renderedDashboardGameId = game.id;
         renderGmDashboard();
         setDashboardSyncText("Synced");
@@ -7268,20 +7441,36 @@
             </div>
           </div>
 
-          <!-- CONCISE 4-TAB MISSION SUB-NAV -->
-          <div class="gm-dash-tabs" role="tablist" aria-label="Mission Sections">
-            <button type="button" class="gm-dash-tab gm-dash-tab--a ${tab === "chaos" ? "is-active" : ""}" data-gm-dash-tab="chaos">
-              Chaos &amp; Objectives <span class="gm-tab-count">${m.chaosEffects.length}</span>
-            </button>
-            <button type="button" class="gm-dash-tab gm-dash-tab--a ${tab === "anomaly" ? "is-active" : ""}" data-gm-dash-tab="anomaly">
-              Anomaly Dossier
-            </button>
-            <button type="button" class="gm-dash-tab gm-dash-tab--r ${tab === "briefing" ? "is-active" : ""}" data-gm-dash-tab="briefing">
-              Briefing &amp; Scenes
-            </button>
-            <button type="button" class="gm-dash-tab gm-dash-tab--r ${tab === "fallout" ? "is-active" : ""}" data-gm-dash-tab="fallout">
-              Loose Ends &amp; Rewards <span class="gm-tab-count">${m.missionLooseEnds.length + m.vaultRequisitions.length + m.missionAbilities.length}</span>
-            </button>
+          <!-- CONCISE 4-TAB MISSION SUB-NAV (DRAG TO REORDER) -->
+          <div class="gm-dash-tabs" id="gmMissionSubTabsBar" role="tablist" aria-label="Mission Sections (drag tabs to reorder)">
+            ${(() => {
+              const subTabDefs = {
+                chaos: {
+                  cls: "gm-dash-tab--a",
+                  html: `Chaos &amp; Objectives <span class="gm-tab-count">${m.chaosEffects.length}</span>`
+                },
+                anomaly: {
+                  cls: "gm-dash-tab--a",
+                  html: `Anomaly Dossier`
+                },
+                briefing: {
+                  cls: "gm-dash-tab--r",
+                  html: `Briefing &amp; Scenes`
+                },
+                fallout: {
+                  cls: "gm-dash-tab--r",
+                  html: `Loose Ends &amp; Rewards <span class="gm-tab-count">${m.missionLooseEnds.length + m.vaultRequisitions.length + m.missionAbilities.length}</span>`
+                }
+              };
+              const orderedSubTabs = normalizeTabOrder(d.missionTabOrder, DEFAULT_GM_MISSION_TAB_ORDER);
+              return orderedSubTabs
+                .map((tKey) => {
+                  const def = subTabDefs[tKey];
+                  if (!def) return "";
+                  return `<button type="button" class="gm-dash-tab ${def.cls} ${tab === tKey ? "is-active" : ""}" data-gm-dash-tab="${tKey}" draggable="true" title="Drag to reorder tab"><span class="gm-drag-grip" aria-hidden="true">⋮⋮</span>${def.html}</button>`;
+                })
+                .join("");
+            })()}
           </div>
 
           <div class="gm-dash-tab-body">
@@ -7309,7 +7498,7 @@
         const created = createDefaultMission(nextNum);
         gmDashboardState.missions.push(created);
         gmDashboardState.activeMissionId = created.id;
-        gmDashActiveTab = "chaos";
+        gmDashActiveTab = (gmDashboardState.missionTabOrder && gmDashboardState.missionTabOrder[0]) || "chaos";
         renderGmDashboard();
         scheduleGmDashboardSave(true);
         showToast(`Created ${created.name} (isolated from previous Missions).`);
@@ -7376,13 +7565,29 @@
       });
     });
 
-    // Bind Sub-Tab switches
+    // Bind Sub-Tab switches & drag-and-drop reordering
     container.querySelectorAll("[data-gm-dash-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (Date.now() < gmDragSuppressClickUntil) return;
         gmDashActiveTab = btn.dataset.gmDashTab;
         renderGmDashboard();
       });
     });
+    const subTabsBar = document.getElementById("gmMissionSubTabsBar");
+    if (subTabsBar) {
+      bindDraggableTabBar(
+        subTabsBar,
+        "[data-gm-dash-tab]",
+        (el) => el.dataset.gmDashTab,
+        DEFAULT_GM_MISSION_TAB_ORDER,
+        () => gmDashboardState.missionTabOrder || DEFAULT_GM_MISSION_TAB_ORDER,
+        (nextOrder) => {
+          gmDashboardState.missionTabOrder = nextOrder;
+          setStoredGmTabOrder("mission", nextOrder);
+          scheduleGmDashboardSave(true);
+        }
+      );
+    }
 
     // Bind Mission Loose Ends Sync -> Branch Loose Ends
     container.querySelectorAll("[data-mle-sync]").forEach((btn) => {
@@ -7926,8 +8131,27 @@
       });
     }
 
+    const gmModeBarEl = document.getElementById("gmWorkspaceModeBar");
+    if (gmModeBarEl) {
+      bindDraggableTabBar(
+        gmModeBarEl,
+        "[data-gm-mode]",
+        (el) => el.dataset.gmMode,
+        DEFAULT_GM_MODE_ORDER,
+        () => (gmDashboardState && gmDashboardState.modeTabOrder) || getStoredGmTabOrder("mode", DEFAULT_GM_MODE_ORDER),
+        (nextOrder) => {
+          setStoredGmTabOrder("mode", nextOrder);
+          if (gmDashboardState) {
+            gmDashboardState.modeTabOrder = nextOrder;
+            scheduleGmDashboardSave(true);
+          }
+        }
+      );
+    }
+
     document.querySelectorAll("#gmWorkspaceModeBar [data-gm-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (Date.now() < gmDragSuppressClickUntil) return;
         gmWorkspaceMode = btn.dataset.gmMode;
         if (gmWorkspaceMode !== "agents") {
           renderGmDashboard();
