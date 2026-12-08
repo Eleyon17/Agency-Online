@@ -137,9 +137,47 @@ button, input, select, textarea {
   transform: scale(0.96);
 }
 
-body.is-drawer-open .fab-menu-btn {
+body.is-drawer-open .fab-menu-btn,
+body.is-drawer-open .fab-back-btn {
   opacity: 0;
   pointer-events: none;
+}
+
+.fab-back-btn {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: calc(64px + env(safe-area-inset-left, 0px));
+  z-index: 95;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgba(25, 23, 36, 0.14);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+
+.fab-back-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(25, 23, 36, 0.18);
+  border-color: var(--ink-muted);
+}
+
+.fab-back-btn:active {
+  transform: scale(0.97);
+}
+
+body.is-gm-game-console .workspace {
+  margin-top: calc(64px + env(safe-area-inset-top, 0px));
 }
 
 .fab-arc-bar {
@@ -1347,7 +1385,101 @@ body.is-drawer-open .fab-menu-btn {
   justify-content: space-between;
   gap: 12px;
   box-shadow: var(--shadow-card);
+  position: relative;
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.gm-card-menu-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.gm-card-dots-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.gm-card-dots-btn:hover {
+  background: #fff;
+  border-color: var(--ink-muted);
+}
+
+.gm-card-menu-pop {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  width: 210px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(25, 23, 36, 0.18);
+  padding: 6px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gm-card-menu-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+}
+
+.gm-card-menu-code strong {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.gm-card-menu-item {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  padding: 7px 9px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.gm-card-menu-item:hover {
+  background: var(--surface-subtle);
+}
+
+.gm-card-menu-item--danger {
+  color: var(--red);
+}
+
+.gm-card-menu-item--danger:hover {
+  background: var(--red-soft);
+}
+
+.gm-card-menu-sep {
+  height: 1px;
+  background: var(--line-soft);
+  margin: 2px 4px;
 }
 
 .gm-lobby-card:hover {
@@ -1508,6 +1640,33 @@ body.is-drawer-open .fab-menu-btn {
 .gm-mode-btn.is-active .gm-mode-pill {
   background: rgba(255, 255, 255, 0.22);
   color: #fff;
+}
+
+.gm-mode-sync-pill {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-soft);
+}
+
+.gm-expand-ta {
+  resize: vertical !important;
+  min-height: 54px;
+  overflow-y: auto;
+  line-height: 1.45;
+}
+
+.gm-expand-ta--sm {
+  min-height: 36px;
+}
+
+.gm-expand-ta--tall {
+  min-height: 92px;
 }
 
 .gm-game-banner-actions {

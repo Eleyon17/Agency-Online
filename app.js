@@ -976,6 +976,7 @@
     } else if (tabId === "gm-playwall") {
       renderGmPlaywallArchive();
     }
+    syncFloatingBackButtonUi();
 
     if (tabId === "sheet") {
       const targetKey = subSectionKey && SHEET_SUBSECTIONS.has(subSectionKey) ? subSectionKey : "overview";
@@ -4211,6 +4212,17 @@
         jumpToGmPlaywallCode(btn.dataset.gmPwJump);
       });
     });
+    // Auto-expand expandable textareas on render & input
+    const autoSizeTextarea = (ta) => {
+      if (!ta) return;
+      ta.style.height = "auto";
+      ta.style.height = `${ta.scrollHeight}px`;
+    };
+    container.querySelectorAll(".gm-expand-ta").forEach((ta) => {
+      autoSizeTextarea(ta);
+      ta.addEventListener("input", () => autoSizeTextarea(ta));
+    });
+
     applyRedThrees(container);
   }
 
@@ -4528,7 +4540,7 @@
             <div>
               <label class="notes-field" style="margin-bottom:8px">
                 <span style="color:var(--blue)">★ Bonus Condition</span>
-                <input class="ability-input" data-xa="${idx}" data-field="bonusCondition" value="${escapeHtml(ab.bonusCondition)}" />
+                <input class="ability-input" data-xa="${idx}" data-field="bonusCondition" value="${escapeHtml(ab.bonusCondition)}" placeholder="e.g. For every 3, On every third 3" />
               </label>
               <label class="notes-field">
                 <span style="color:var(--blue)">Bonus Effect</span>
@@ -5637,6 +5649,7 @@
     if (gameWs) gameWs.hidden = true;
     if (dashSec) dashSec.hidden = true;
     if (gmLobby) gmLobby.hidden = true;
+    syncFloatingBackButtonUi();
     document.body.classList.remove("is-readonly-inspect");
     const errEl = document.getElementById("authError");
     if (errEl) {
@@ -5965,6 +5978,7 @@
         if (toggleBtn) toggleBtn.hidden = shouldShowCreate;
         renderGmGamesCards();
       }
+      syncFloatingBackButtonUi();
       return;
     }
 
@@ -5973,6 +5987,7 @@
     if (createCard) createCard.hidden = true;
     if (playerWrap) playerWrap.hidden = false;
     if (joinCard) joinCard.hidden = false;
+    syncFloatingBackButtonUi();
     populateJoinCharSelect();
 
     const bar = document.getElementById("gamesListPills");
@@ -6023,11 +6038,23 @@
         (g) => `
           <article class="gm-lobby-card" data-gm-game-card="${escapeHtml(g.id)}">
             <div class="gm-lobby-card-top">
-              <div>
+              <div style="min-width:0;flex:1">
                 <h3>${escapeHtml(g.name)}</h3>
                 <p>${escapeHtml(g.description || "Active Triangle Agency branch operations")}</p>
               </div>
-              <span class="invite-code-pill"><strong>${escapeHtml(g.inviteCode || "—")}</strong></span>
+              <div class="gm-card-menu-wrap">
+                <button type="button" class="gm-card-dots-btn" data-gm-card-dots="${escapeHtml(g.id)}" aria-label="Game options for ${escapeHtml(g.name)}" aria-expanded="false" title="Game code &amp; options">⋮</button>
+                <div class="gm-card-menu-pop" data-gm-card-pop="${escapeHtml(g.id)}" hidden>
+                  <div class="gm-card-menu-code">
+                    <span>Invite Code</span>
+                    <strong data-gm-card-code-lbl="${escapeHtml(g.id)}">${escapeHtml(g.inviteCode || "—")}</strong>
+                  </div>
+                  <button type="button" class="gm-card-menu-item" data-gm-copy-code="${escapeHtml(g.inviteCode || "")}">Copy Game Code</button>
+                  <button type="button" class="gm-card-menu-item" data-gm-regen-code="${escapeHtml(g.id)}">↻ Generate New Code</button>
+                  <div class="gm-card-menu-sep"></div>
+                  <button type="button" class="gm-card-menu-item gm-card-menu-item--danger" data-gm-del-game="${escapeHtml(g.id)}" data-gm-del-name="${escapeHtml(g.name)}">Delete Game</button>
+                </div>
+              </div>
             </div>
             <div class="gm-lobby-stats">
               <span class="ref-pill ref-pill--gold">${g.characterCount || 0} Agent${g.characterCount === 1 ? "" : "s"}</span>
@@ -6035,13 +6062,95 @@
               <span class="ref-pill ref-pill--red">${g.branchLooseEnds || 0} Branch LE</span>
             </div>
             <div class="gm-lobby-card-foot">
-              <span class="muted" style="font-size:11.5px">Created ${escapeHtml(formatRelativeTime(g.createdAt))}</span>
+              <span class="muted" style="font-size:11.5px">Code: <strong data-gm-card-inline-code="${escapeHtml(g.id)}">${escapeHtml(g.inviteCode || "—")}</strong></span>
               <button type="button" class="btn btn--primary btn--sm" data-open-gm-game="${escapeHtml(g.id)}">Open Game Console →</button>
             </div>
           </article>
         `
       )
       .join("");
+
+    const closeAllMenus = (exceptId = null) => {
+      grid.querySelectorAll(".gm-card-menu-pop").forEach((pop) => {
+        if (pop.dataset.gmCardPop !== exceptId) pop.hidden = true;
+      });
+      grid.querySelectorAll("[data-gm-card-dots]").forEach((btn) => {
+        btn.setAttribute("aria-expanded", String(btn.dataset.gmCardDots === exceptId));
+      });
+    };
+
+    grid.querySelectorAll("[data-gm-card-dots]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const gid = btn.dataset.gmCardDots;
+        const pop = grid.querySelector(`[data-gm-card-pop="${gid}"]`);
+        const willOpen = pop ? pop.hidden : false;
+        closeAllMenus(willOpen ? gid : null);
+        if (pop) pop.hidden = !willOpen;
+      });
+    });
+
+    grid.querySelectorAll("[data-gm-copy-code]").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const code = btn.dataset.gmCopyCode;
+        closeAllMenus();
+        try {
+          await navigator.clipboard.writeText(code);
+          showToast(`Copied invite code: ${code}`);
+        } catch (err) {
+          showToast(`Invite code: ${code}`);
+        }
+      });
+    });
+
+    grid.querySelectorAll("[data-gm-regen-code]").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const gid = btn.dataset.gmRegenCode;
+        closeAllMenus();
+        try {
+          const res = await apiFetch(`/api/games/${encodeURIComponent(gid)}/invite-code`, {
+            method: "POST",
+            body: "{}"
+          });
+          const nextCode = res.inviteCode || (res.game && res.game.inviteCode);
+          if (nextCode) {
+            const gameObj = myGames.find((x) => x.id === gid);
+            if (gameObj) gameObj.inviteCode = nextCode;
+            const lbl = grid.querySelector(`[data-gm-card-code-lbl="${gid}"]`);
+            const inlineLbl = grid.querySelector(`[data-gm-card-inline-code="${gid}"]`);
+            const cardEl = grid.querySelector(`[data-gm-game-card="${gid}"]`);
+            const copyBtn = cardEl ? cardEl.querySelector("[data-gm-copy-code]") : null;
+            if (lbl) lbl.textContent = nextCode;
+            if (inlineLbl) inlineLbl.textContent = nextCode;
+            if (copyBtn) copyBtn.dataset.gmCopyCode = nextCode;
+            showToast(`Generated new game code: ${nextCode}`);
+          }
+        } catch (err) {
+          showToast(err.message || "Could not regenerate game code.");
+        }
+      });
+    });
+
+    grid.querySelectorAll("[data-gm-del-game]").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const gid = btn.dataset.gmDelGame;
+        const gname = btn.dataset.gmDelName || "this game";
+        closeAllMenus();
+        if (!confirm(`Delete game "${gname}"? Characters will remain intact.`)) return;
+        await apiFetch(`/api/games/${encodeURIComponent(gid)}`, { method: "DELETE" });
+        if (activeGameId === gid) {
+          activeGameId = null;
+          activeGamePayload = null;
+          renderedDashboardGameId = null;
+          gmDashboardState = null;
+        }
+        await refreshGamesList();
+        showToast("Game deleted.");
+      });
+    });
 
     grid.querySelectorAll("[data-open-gm-game]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -6120,6 +6229,7 @@
         name: (ma && ma.name) || "",
         triggerQuality: (ma && ma.triggerQuality) || "",
         success: (ma && ma.success) || "",
+        bonusCondition: ma && typeof ma.bonusCondition === "string" ? ma.bonusCondition : "On every third 3",
         bonus: (ma && ma.bonus) || "",
         failure: (ma && ma.failure) || ""
       })),
@@ -6216,7 +6326,7 @@
           trigger: tq,
           quality: foundQual,
           success: (item.success || "").trim(),
-          bonusCondition: "On every third 3",
+          bonusCondition: (item.bonusCondition || "On every third 3").trim(),
           bonus: (item.bonus || "").trim(),
           failure: (item.failure || "").trim()
         });
@@ -6272,14 +6382,29 @@
     }
   }
 
+  function syncFloatingBackButtonUi() {
+    const backBtn = document.getElementById("btnBackToGamesLobby");
+    const isGmConsoleVisible = Boolean(
+      currentUser &&
+        currentUser.role === "gm" &&
+        activeTab === "games" &&
+        !gmLobbyOpen &&
+        activeGameId &&
+        !inspectedCharacterId
+    );
+    if (backBtn) backBtn.hidden = !isGmConsoleVisible;
+    document.body.classList.toggle("is-gm-game-console", isGmConsoleVisible);
+  }
+
   function syncGmWorkspaceModeUi(gameIsGm) {
     const modeBar = document.getElementById("gmWorkspaceModeBar");
-    const backBtn = document.getElementById("btnBackToGamesLobby");
     const syncBadge = document.getElementById("gmDashboardSyncBadge");
+    const playerBanner = document.getElementById("playerGameBanner");
     const dashSection = document.getElementById("gmDashboardSection");
     const consoleGrid = document.getElementById("gmConsoleGrid");
 
-    if (backBtn) backBtn.hidden = !gameIsGm;
+    syncFloatingBackButtonUi();
+    if (playerBanner) playerBanner.hidden = Boolean(gameIsGm);
     if (syncBadge) syncBadge.hidden = !gameIsGm;
     if (modeBar) modeBar.hidden = !gameIsGm;
 
@@ -6319,22 +6444,16 @@
     const isGmActive = Boolean(currentUser && currentUser.role === "gm" && game.isGm);
     ws.hidden = isGmActive && gmLobbyOpen;
 
-    document.getElementById("gmGameTitle").textContent = game.name;
-    document.getElementById("gmGameMeta").textContent = `${game.isGm ? "You are GM" : `GM: ${game.gmName}`}${
-      game.description ? ` — ${game.description}` : ""
-    }`;
+    const gTitle = document.getElementById("gmGameTitle");
+    const gMeta = document.getElementById("gmGameMeta");
+    if (gTitle) gTitle.textContent = game.name;
+    if (gMeta) {
+      gMeta.textContent = `${game.isGm ? "You are GM" : `GM: ${game.gmName}`}${
+        game.description ? ` — ${game.description}` : ""
+      }`;
+    }
 
-    const inviteWrap = document.getElementById("gmInviteCodeWrap");
-    const inviteBadge = document.getElementById("gmInviteCodeBadge");
-    const btnCopy = document.getElementById("btnCopyInvite");
-    const btnRegen = document.getElementById("btnRegenerateInvite");
-    const btnDel = document.getElementById("btnDeleteGame");
     const logCard = document.getElementById("gmLogCard");
-    if (inviteWrap) inviteWrap.hidden = !game.isGm;
-    if (inviteBadge && game.inviteCode) inviteBadge.textContent = game.inviteCode;
-    if (btnCopy) btnCopy.hidden = !game.isGm;
-    if (btnRegen) btnRegen.hidden = !game.isGm;
-    if (btnDel) btnDel.hidden = !game.isGm;
     if (logCard) logCard.hidden = !game.isGm;
 
     const rosterEl = document.getElementById("gmRosterList");
@@ -6515,7 +6634,7 @@
                       </label>
                       <button type="button" class="card-remove-btn" data-dash-remove="chaosEffects" data-idx="${idx}" title="Remove">×</button>
                     </div>
-                    <textarea rows="2" data-dash-arr="chaosEffects" data-idx="${idx}" data-key="effect" placeholder="What happens when the Anomaly spends this Chaos...">${escapeHtml(ce.effect)}</textarea>
+                      <textarea rows="2" class="gm-expand-ta" data-dash-arr="chaosEffects" data-idx="${idx}" data-key="effect" placeholder="What happens when the Anomaly spends this Chaos...">${escapeHtml(ce.effect)}</textarea>
                   </div>
                 `;
                     })
@@ -6532,7 +6651,7 @@
               </label>
               <label class="gm-dash-field">
                 <span>Special Rule Description</span>
-                <input type="text" data-dash-field="specialRuleText" value="${escapeHtml(m.specialRuleText)}" placeholder="e.g. Singing or playing music gives the Anomaly 5 Chaos" />
+                <textarea rows="2" class="gm-expand-ta" data-dash-field="specialRuleText" placeholder="e.g. Singing or playing music gives the Anomaly 5 Chaos">${escapeHtml(m.specialRuleText)}</textarea>
               </label>
             </div>
           </div>
@@ -6549,7 +6668,7 @@
           </div>
           <label class="gm-dash-field">
             <span>Primary Mission Objective</span>
-            <textarea rows="2" data-dash-field="primaryObjective" placeholder="Core stabilization goal assigned by the Agency...">${escapeHtml(m.primaryObjective)}</textarea>
+            <textarea rows="3" class="gm-expand-ta" data-dash-field="primaryObjective" placeholder="Core stabilization goal assigned by the Agency...">${escapeHtml(m.primaryObjective)}</textarea>
           </label>
           <div class="gm-dash-subhead">Optional Objectives</div>
           <div class="gm-dash-loc-grid">
@@ -6566,8 +6685,8 @@
                       </label>
                       <button type="button" class="card-remove-btn" data-dash-remove="optionalObjectives" data-idx="${idx}" title="Remove">×</button>
                     </div>
-                    <input type="text" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="text" value="${escapeHtml(o.text)}" placeholder="Optional objective..." />
-                    <input type="text" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="reward" value="${escapeHtml(o.reward)}" placeholder="e.g. +1 Commendation / +1 Demerit" />
+                    <textarea rows="2" class="gm-expand-ta" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="text" placeholder="Optional objective...">${escapeHtml(o.text)}</textarea>
+                    <textarea rows="1" class="gm-expand-ta gm-expand-ta--sm" data-dash-arr="optionalObjectives" data-idx="${idx}" data-key="reward" placeholder="e.g. +1 Commendation / +1 Demerit">${escapeHtml(o.reward)}</textarea>
                   </div>
                 `
                     )
@@ -6592,37 +6711,37 @@
           <div class="gm-dash-fields-2">
             <label class="gm-dash-field">
               <span>Anomaly Alias</span>
-              <input type="text" data-dash-field="anomalyAlias" value="${escapeHtml(m.anomalyAlias)}" placeholder="Cover name / Designation" />
+              <textarea rows="2" class="gm-expand-ta" data-dash-field="anomalyAlias" placeholder="Cover name / Designation">${escapeHtml(m.anomalyAlias)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Focus</span>
-              <input type="text" data-dash-field="anomalyFocus" value="${escapeHtml(m.anomalyFocus)}" placeholder="Core thought & feeling driving the Anomaly" />
+              <textarea rows="2" class="gm-expand-ta" data-dash-field="anomalyFocus" placeholder="Core thought & feeling driving the Anomaly">${escapeHtml(m.anomalyFocus)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Domain</span>
-              <input type="text" data-dash-field="anomalyDomain" value="${escapeHtml(m.anomalyDomain)}" placeholder="Location, medium, or place of power" />
+              <textarea rows="2" class="gm-expand-ta" data-dash-field="anomalyDomain" placeholder="Location, medium, or place of power">${escapeHtml(m.anomalyDomain)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Impulse</span>
-              <input type="text" data-dash-field="anomalyImpulse" value="${escapeHtml(m.anomalyImpulse)}" placeholder="What it aggressively pursues" />
+              <textarea rows="2" class="gm-expand-ta" data-dash-field="anomalyImpulse" placeholder="What it aggressively pursues">${escapeHtml(m.anomalyImpulse)}</textarea>
             </label>
           </div>
           <div class="gm-dash-fields-2" style="margin-top:8px">
             <label class="gm-dash-field">
               <span>History</span>
-              <textarea rows="4" data-dash-field="anomalyHistory" placeholder="Backstory of the neighborhood, host, or incident...">${escapeHtml(m.anomalyHistory)}</textarea>
+              <textarea rows="4" class="gm-expand-ta gm-expand-ta--tall" data-dash-field="anomalyHistory" placeholder="Backstory of the neighborhood, host, or incident...">${escapeHtml(m.anomalyHistory)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Appearance</span>
-              <textarea rows="4" data-dash-field="anomalyAppearance" placeholder="Physical form, visual cues, and movement...">${escapeHtml(m.anomalyAppearance)}</textarea>
+              <textarea rows="4" class="gm-expand-ta gm-expand-ta--tall" data-dash-field="anomalyAppearance" placeholder="Physical form, visual cues, and movement...">${escapeHtml(m.anomalyAppearance)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Current Situation</span>
-              <textarea rows="4" data-dash-field="anomalySituation" placeholder="Recent escalations, victims, or active Minor Anomalies...">${escapeHtml(m.anomalySituation)}</textarea>
+              <textarea rows="4" class="gm-expand-ta gm-expand-ta--tall" data-dash-field="anomalySituation" placeholder="Recent escalations, victims, or active Minor Anomalies...">${escapeHtml(m.anomalySituation)}</textarea>
             </label>
             <label class="gm-dash-field">
               <span>Signature Tell &amp; Behavior Notes</span>
-              <textarea rows="4" data-dash-field="anomalyBehavior" placeholder="Observable tells, reactions, and how it behaves...">${escapeHtml(m.anomalyBehavior)}</textarea>
+              <textarea rows="4" class="gm-expand-ta gm-expand-ta--tall" data-dash-field="anomalyBehavior" placeholder="Observable tells, reactions, and how it behaves...">${escapeHtml(m.anomalyBehavior)}</textarea>
             </label>
           </div>
         </section>
@@ -6796,8 +6915,12 @@
                       <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="success" placeholder="Success effect...">${escapeHtml(ma.success)}</textarea>
                     </label>
                     <label class="gm-dash-field">
-                      <span style="color:var(--blue)">★ On every third 3 / Bonus</span>
-                      <textarea rows="2" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="bonus" placeholder="Bonus options...">${escapeHtml(ma.bonus)}</textarea>
+                      <span style="color:var(--blue)">★ Reward / Trigger Label (editable)</span>
+                      <input type="text" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="bonusCondition" value="${escapeHtml(ma.bonusCondition !== undefined ? ma.bonusCondition : "On every third 3")}" placeholder="e.g. For every 3, On every third 3" />
+                    </label>
+                    <label class="gm-dash-field">
+                      <span style="color:var(--blue)">Bonus Effect</span>
+                      <textarea rows="2" class="gm-expand-ta" data-dash-arr="missionAbilities" data-idx="${idx}" data-key="bonus" placeholder="Bonus options...">${escapeHtml(ma.bonus)}</textarea>
                     </label>
                     <label class="gm-dash-field">
                       <span style="color:var(--red)">✕ On a failure</span>
@@ -6898,7 +7021,7 @@
 
     if (gmWorkspaceMode === "unraveling") {
       container.innerHTML = `
-        <div class="gm-dash-tab-body gm-view-anim">
+        <div class="gm-dash-tab-body">
           <!-- HERO CARRYOVER TRACKER -->
           <section class="gm-dash-card gm-dash-card--wide gm-dash-card--c">
             <div class="gm-dash-card-head">
@@ -6922,22 +7045,22 @@
               <div class="unr-tier-readout">
                 <div class="unr-stat-pill unr-stat-pill--blue">
                   <span>Starting Chaos</span>
-                  <strong>${escapeHtml(currentTier.chaos)}</strong>
+                  <strong id="unrStartingChaosVal">${escapeHtml(currentTier.chaos)}</strong>
                 </div>
                 <div class="unr-stat-pill unr-stat-pill--gold">
                   <span>Weather Events (d20)</span>
-                  <strong>${escapeHtml(currentTier.weather)}</strong>
+                  <strong id="unrWeatherEventsVal">${escapeHtml(currentTier.weather)}</strong>
                 </div>
                 <div class="unr-stat-pill">
                   <span>Threshold Tier</span>
-                  <strong>${currentTier.min}+ / 77</strong>
+                  <strong id="unrThresholdTierVal">${currentTier.min}+ / 77</strong>
                 </div>
               </div>
             </div>
 
             <div class="unr-meter-wrap" aria-label="Branch Unraveling Threshold Progress">
               <div class="unr-meter-track">
-                <div class="unr-meter-fill" style="width:${meterPct}%"></div>
+                <div class="unr-meter-fill" id="unrMeterFill" style="width:${meterPct}%"></div>
               </div>
               <div class="unr-meter-labels">
                 <span>0 · Clear</span>
@@ -6948,15 +7071,17 @@
               </div>
             </div>
 
-            <div class="unr-active-restrictions">
+            <div class="unr-active-restrictions" id="unrActiveRestrictionsBox">
               <div class="gm-dash-subhead" style="margin-top:0;color:var(--red)">Active Cumulative Branch Restrictions</div>
-              ${
-                activeRestrictions.length
-                  ? `<ul class="unr-restriction-list">${activeRestrictions
-                      .map((t) => `<li><strong>${t.min}+ LE:</strong> ${escapeHtml(t.restriction)}</li>`)
-                      .join("")}</ul>`
-                  : `<p class="muted" style="font-size:12.5px">No Branch Restrictions active yet below 7 Loose Ends.</p>`
-              }
+              <div id="unrActiveRestrictionsList">
+                ${
+                  activeRestrictions.length
+                    ? `<ul class="unr-restriction-list">${activeRestrictions
+                        .map((t) => `<li><strong>${t.min}+ LE:</strong> ${escapeHtml(t.restriction)}</li>`)
+                        .join("")}</ul>`
+                    : `<p class="muted" style="font-size:12.5px">No Branch Restrictions active yet below 7 Loose Ends.</p>`
+                }
+              </div>
             </div>
 
             <details class="unr-details-drawer">
@@ -7067,7 +7192,7 @@
               </div>
               <div class="unr-filter-pills">
                 <button type="button" class="btn btn--sm ${gmWeatherFilter === "all" ? "btn--primary" : "btn--ghost"}" data-we-filter="all">All (1–20)</button>
-                <button type="button" class="btn btn--sm ${gmWeatherFilter === "active" ? "btn--primary" : "btn--ghost"}" data-we-filter="active">Active (${activeWeatherCount})</button>
+                <button type="button" class="btn btn--sm ${gmWeatherFilter === "active" ? "btn--primary" : "btn--ghost"}" data-we-filter="active" id="btnWeatherActiveFilter">Active (${activeWeatherCount})</button>
                 <button type="button" class="btn btn--sm ${gmWeatherFilter === "cleanup" ? "btn--primary" : "btn--ghost"}" data-we-filter="cleanup">Cleanup (÷3)</button>
               </div>
             </div>
@@ -7076,9 +7201,9 @@
         </div>
       `;
     } else {
-      // Missions Workspace Mode
+      // Missions Workspace Mode (no flash animation on inner updates)
       container.innerHTML = `
-        <div class="gm-view-anim">
+        <div>
           <!-- MISSION SELECTOR RAIL -->
           <div class="gm-mission-bar">
             <div class="gm-mission-pills" role="tablist" aria-label="Game Missions">
@@ -7159,7 +7284,7 @@
             </button>
           </div>
 
-          <div class="gm-dash-tab-body gm-view-anim">
+          <div class="gm-dash-tab-body">
             ${tab === "chaos" ? chaosObjectivesHtml : ""}
             ${tab === "anomaly" ? anomalySectionHtml : ""}
             ${tab === "briefing" ? briefingSectionHtml : ""}
@@ -7203,6 +7328,15 @@
       });
     }
 
+    const updateChaosPoolInPlace = (nextVal) => {
+      m.chaosPool = Math.max(0, Math.min(999, nextVal));
+      const inp = document.getElementById("dashChaosInput");
+      if (inp) inp.value = String(m.chaosPool);
+      const mini = container.querySelector(`.gm-mission-pill[data-select-mission="${m.id}"] .gm-mission-mini-chaos`);
+      if (mini) mini.textContent = `${m.chaosPool}⚡`;
+      scheduleGmDashboardSave(true);
+    };
+
     const btnJumpUnr = document.getElementById("btnJumpToUnraveling");
     if (btnJumpUnr) {
       btnJumpUnr.addEventListener("click", () => {
@@ -7213,9 +7347,7 @@
     const btnApplyStartChaos = document.getElementById("btnApplyBranchStartingChaos");
     if (btnApplyStartChaos) {
       btnApplyStartChaos.addEventListener("click", () => {
-        m.chaosPool = startingChaosNum;
-        renderGmDashboard();
-        scheduleGmDashboardSave(true);
+        updateChaosPoolInPlace(startingChaosNum);
         showToast(`Set Mission Chaos Pool to Branch Starting Chaos (${startingChaosNum}).`);
       });
     }
@@ -7276,10 +7408,39 @@
       });
     });
 
-    // Bind Branch Loose Ends & Weather Events controls
+    // Bind Branch Loose Ends & Weather Events controls (in-place update — no screen flash)
     const setBranchLooseEnds = (nextVal) => {
-      gmDashboardState.branchLooseEnds = Math.max(0, Math.min(999, nextVal));
-      renderGmDashboard();
+      const clamped = Math.max(0, Math.min(999, nextVal));
+      gmDashboardState.branchLooseEnds = clamped;
+      const bleEl = document.getElementById("dashBranchLooseEndsInput");
+      if (bleEl) bleEl.value = String(clamped);
+      const modePill = document.getElementById("gmModeLooseEndsCount");
+      if (modePill) modePill.textContent = String(clamped);
+
+      let tierIdx = 0;
+      tiers.forEach((t, i) => {
+        if (clamped >= t.min) tierIdx = i;
+      });
+      const tierObj = tiers[tierIdx] || { min: 0, chaos: "0", weather: "0", restriction: "" };
+      const startEl = document.getElementById("unrStartingChaosVal");
+      const weValEl = document.getElementById("unrWeatherEventsVal");
+      const tierEl = document.getElementById("unrThresholdTierVal");
+      const fillEl = document.getElementById("unrMeterFill");
+      const restListEl = document.getElementById("unrActiveRestrictionsList");
+      if (startEl) startEl.textContent = tierObj.chaos;
+      if (weValEl) weValEl.textContent = tierObj.weather;
+      if (tierEl) tierEl.textContent = `${tierObj.min}+ / 77`;
+      if (fillEl) fillEl.style.width = `${Math.min(100, Math.round((clamped / 77) * 100))}%`;
+      if (restListEl) {
+        const activeRest = tiers.slice(0, tierIdx + 1).filter((t) => t.restriction && t.restriction !== "—");
+        restListEl.innerHTML = activeRest.length
+          ? `<ul class="unr-restriction-list">${activeRest.map((t) => `<li><strong>${t.min}+ LE:</strong> ${escapeHtml(t.restriction)}</li>`).join("")}</ul>`
+          : `<p class="muted" style="font-size:12.5px">No Branch Restrictions active yet below 7 Loose Ends.</p>`;
+      }
+      container.querySelectorAll(".unr-table tbody tr").forEach((tr, idx) => {
+        tr.classList.toggle("is-current-tier", idx === tierIdx);
+        tr.classList.toggle("is-active-tier", idx < tierIdx);
+      });
       scheduleGmDashboardSave(true);
     };
     const bleInput = document.getElementById("dashBranchLooseEndsInput");
@@ -7300,7 +7461,25 @@
         const num = String(btn.dataset.weNum);
         const stage = parseInt(btn.dataset.weStage, 10) || 0;
         gmDashboardState.weatherStages[num] = stage;
-        renderGmDashboard();
+        if (gmWeatherFilter === "active") {
+          renderGmDashboard();
+        } else {
+          const card = btn.closest(".unr-we-card");
+          if (card) {
+            card.classList.toggle("is-active-we", stage > 0);
+            card.querySelectorAll("[data-we-stage]").forEach((b) => {
+              b.classList.toggle("is-on", parseInt(b.dataset.weStage, 10) === stage);
+            });
+            card.querySelectorAll(".unr-we-stage").forEach((row, idx) => {
+              row.classList.toggle("is-current", idx + 1 === stage);
+            });
+          }
+          const activeBtn = document.getElementById("btnWeatherActiveFilter");
+          if (activeBtn) {
+            const cnt = (DATA.WEATHER_EVENTS || []).filter((we) => (gmDashboardState.weatherStages[String(we.num)] || 0) > 0).length;
+            activeBtn.textContent = `Active (${cnt})`;
+          }
+        }
         scheduleGmDashboardSave(true);
       });
     });
@@ -7311,17 +7490,12 @@
       });
     });
 
-    // Bind Chaos Pool buttons (per-mission)
-    const setChaos = (nextVal) => {
-      m.chaosPool = Math.max(0, Math.min(999, nextVal));
-      renderGmDashboard();
-      scheduleGmDashboardSave(true);
-    };
+    // Bind Chaos Pool buttons (per-mission, in-place — zero flash!)
     container.querySelectorAll("[data-spend-chaos]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const amt = parseInt(btn.dataset.spendChaos, 10) || 0;
         if (amt > 0) {
-          setChaos((m.chaosPool || 0) - amt);
+          updateChaosPoolInPlace((m.chaosPool || 0) - amt);
           showToast(`Spent ${amt} Chaos from Mission Chaos Pool.`);
         }
       });
@@ -7340,10 +7514,10 @@
     const incBtn = document.getElementById("btnChaosInc");
     const plus3Btn = document.getElementById("btnChaosPlus3");
     const resetBtn = document.getElementById("btnChaosReset");
-    if (decBtn) decBtn.addEventListener("click", () => setChaos((m.chaosPool || 0) - 1));
-    if (incBtn) incBtn.addEventListener("click", () => setChaos((m.chaosPool || 0) + 1));
-    if (plus3Btn) plus3Btn.addEventListener("click", () => setChaos((m.chaosPool || 0) + 3));
-    if (resetBtn) resetBtn.addEventListener("click", () => setChaos(0));
+    if (decBtn) decBtn.addEventListener("click", () => updateChaosPoolInPlace((m.chaosPool || 0) - 1));
+    if (incBtn) incBtn.addEventListener("click", () => updateChaosPoolInPlace((m.chaosPool || 0) + 1));
+    if (plus3Btn) plus3Btn.addEventListener("click", () => updateChaosPoolInPlace((m.chaosPool || 0) + 3));
+    if (resetBtn) resetBtn.addEventListener("click", () => updateChaosPoolInPlace(0));
 
     // Re-render Chaos Effects on cost blur so the Spend button updates immediately
     container.querySelectorAll(".gm-ce-cost-input").forEach((el) => {
@@ -7368,7 +7542,7 @@
     bindAdd("btnDashAddOptObj", "optionalObjectives", () => ({ text: "", reward: "", done: false }));
     bindAdd("btnDashAddChaosEffect", "chaosEffects", () => ({ cost: "", name: "", effect: "", introduced: false }));
     bindAdd("btnDashAddVaultReq", "vaultRequisitions", () => ({ name: "", cost: "", effect: "" }));
-    bindAdd("btnDashAddAbility", "missionAbilities", () => ({ name: "", triggerQuality: "", success: "", bonus: "", failure: "" }));
+    bindAdd("btnDashAddAbility", "missionAbilities", () => ({ name: "", triggerQuality: "", success: "", bonusCondition: "", bonus: "", failure: "" }));
     bindAdd("btnDashAddLooseEnd", "looseEnds", () => ({ title: "", detail: "", resolved: false }));
     bindAdd("btnDashAddMissionLE", "missionLooseEnds", () => ({
       id: nextClientId("mle"),
@@ -7449,6 +7623,17 @@
           scheduleGmDashboardSave(true);
         }
       });
+    });
+
+    // Auto-expand expandable textareas on render & input
+    const autoSizeTextarea = (ta) => {
+      if (!ta) return;
+      ta.style.height = "auto";
+      ta.style.height = `${ta.scrollHeight}px`;
+    };
+    container.querySelectorAll(".gm-expand-ta").forEach((ta) => {
+      autoSizeTextarea(ta);
+      ta.addEventListener("input", () => autoSizeTextarea(ta));
     });
 
     applyRedThrees(container);
@@ -7820,61 +8005,20 @@
       });
     }
 
-    const btnCopyInvite = document.getElementById("btnCopyInvite");
-    if (btnCopyInvite) {
-      btnCopyInvite.addEventListener("click", async () => {
-        if (!activeGamePayload) return;
-        const code = activeGamePayload.game.inviteCode;
-        try {
-          await navigator.clipboard.writeText(code);
-          showToast(`Copied invite code: ${code}`);
-        } catch (e) {
-          showToast(`Invite code: ${code}`);
-        }
-      });
-    }
-
-    const btnRegenerateInvite = document.getElementById("btnRegenerateInvite");
-    if (btnRegenerateInvite) {
-      btnRegenerateInvite.addEventListener("click", async () => {
-        if (!activeGamePayload || !activeGamePayload.game.isGm) return;
-        try {
-          const res = await apiFetch(`/api/games/${encodeURIComponent(activeGamePayload.game.id)}/invite-code`, {
-            method: "POST",
-            body: "{}"
-          });
-          const nextCode = res.inviteCode || (res.game && res.game.inviteCode);
-          if (nextCode) {
-            activeGamePayload.game.inviteCode = nextCode;
-            const badge = document.getElementById("gmInviteCodeBadge");
-            if (badge) badge.textContent = nextCode;
-            showToast(`Generated new game code: ${nextCode}`);
-          }
-        } catch (err) {
-          showToast(err.message || "Could not regenerate game code.");
-        }
-      });
-    }
-
     const btnRefreshGame = document.getElementById("btnRefreshGame");
     if (btnRefreshGame) {
       btnRefreshGame.addEventListener("click", () => loadGameDetail(activeGameId));
     }
 
-    const btnDeleteGame = document.getElementById("btnDeleteGame");
-    if (btnDeleteGame) {
-      btnDeleteGame.addEventListener("click", async () => {
-        if (!activeGamePayload) return;
-        if (!confirm(`Delete game "${activeGamePayload.game.name}"? Characters will remain intact.`)) return;
-        await apiFetch(`/api/games/${encodeURIComponent(activeGamePayload.game.id)}`, { method: "DELETE" });
-        activeGameId = null;
-        gmLobbyOpen = true;
-        renderedDashboardGameId = null;
-        gmDashboardState = null;
-        await refreshGamesList();
-        showToast("Game deleted.");
+    // Close Campaign Hub 3-dots menus when clicking anywhere else
+    document.addEventListener("click", () => {
+      document.querySelectorAll(".gm-card-menu-pop").forEach((pop) => {
+        pop.hidden = true;
       });
-    }
+      document.querySelectorAll("[data-gm-card-dots]").forEach((btn) => {
+        btn.setAttribute("aria-expanded", "false");
+      });
+    });
 
     const logCharFilter = document.getElementById("gmLogCharFilter");
     const logCatFilter = document.getElementById("gmLogCatFilter");

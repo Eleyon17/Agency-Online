@@ -9,17 +9,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Triangle Agency" />
   <title>Triangle Agency — Interactive A.R.C. Character Sheet</title>
-  <link rel="manifest" href="/manifest.webmanifest?v=12" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=12" />
-  <link rel="shortcut icon" type="image/png" href="/icons/icon-192.png?v=12" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=12" />
+  <link rel="manifest" href="/manifest.webmanifest?v=13" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=13" />
+  <link rel="shortcut icon" type="image/png" href="/icons/icon-192.png?v=13" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=13" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <!-- ======================================================================
@@ -46,6 +46,17 @@
     </span>
   </button>
 
+  <button
+    type="button"
+    class="fab-back-btn no-print"
+    id="btnBackToGamesLobby"
+    aria-label="Back to All Games"
+    hidden
+  >
+    <span aria-hidden="true">←</span>
+    <span>All Games</span>
+  </button>
+
   <!-- ======================================================================
        AUTHENTICATION GATE (SIGN IN / CREATE ACCOUNT)
        ====================================================================== -->
@@ -67,7 +78,7 @@
 
         <div class="auth-emblem-row">
           <div class="auth-emblem-frame">
-            <img src="/icons/icon-512.png?v=12" alt="Triangle Agency Emblem" class="auth-emblem-img" />
+            <img src="/icons/icon-512.png?v=13" alt="Triangle Agency Emblem" class="auth-emblem-img" />
           </div>
           <div>
             <div class="auth-showcase-kicker">TRIANGLE AGENCY FIELD NETWORK</div>
@@ -392,29 +403,22 @@
           <div class="gm-games-grid" id="gmGamesCardsGrid"></div>
         </div>
 
-        <!-- ACTIVE GAME WORKSPACE (FOCUSED GAME CONSOLE — NO CREATE GAME CLUTTER) -->
+        <!-- ACTIVE GAME WORKSPACE (FOCUSED GAME CONSOLE — TOP BAR ONLY CONTAINS MODE TABS FOR GM) -->
         <div id="activeGameWorkspace" class="gm-view-anim" hidden>
-          <div class="gm-game-banner">
+          <!-- Player-only Game Banner (hidden for GM; GM game actions live in the Campaign Hub 3-dots menu) -->
+          <div class="gm-game-banner" id="playerGameBanner">
             <div class="gm-game-banner-left">
-              <button type="button" class="btn btn--ghost btn--sm" id="btnBackToGamesLobby" hidden>← All Games</button>
               <div>
                 <h3 id="gmGameTitle">Game Name</h3>
                 <p class="muted" id="gmGameMeta"></p>
               </div>
             </div>
             <div class="gm-game-banner-actions">
-              <span class="invite-code-pill" id="gmInviteCodeWrap" hidden>
-                Code: <strong id="gmInviteCodeBadge">ARC-0000</strong>
-              </span>
-              <span id="gmDashboardSyncBadge" class="mini-tag" hidden>Synced</span>
-              <button type="button" class="btn btn--ghost btn--sm" id="btnCopyInvite" hidden>Copy Code</button>
-              <button type="button" class="btn btn--outline-blue btn--sm" id="btnRegenerateInvite" hidden>↻ New Code</button>
               <button type="button" class="btn btn--ghost btn--sm" id="btnRefreshGame">↻ Refresh</button>
-              <button type="button" class="btn btn--danger-ghost btn--sm" id="btnDeleteGame" hidden>Delete Game</button>
             </div>
           </div>
 
-          <!-- GM WORKSPACE MODE SWITCHER (SEPARATES MISSIONS VS CARRYOVER LOOSE ENDS & WEATHER VS AGENTS) -->
+          <!-- GM WORKSPACE MODE SWITCHER (ONLY TOP BAR IN GM GAME CONSOLE) -->
           <div class="gm-workspace-modes" id="gmWorkspaceModeBar" role="tablist" aria-label="Game Workspace Views" hidden>
             <button type="button" class="gm-mode-btn gm-mode-btn--missions is-active" data-gm-mode="missions" role="tab" aria-selected="true">
               <span class="gm-mode-dot gm-mode-dot--blue"></span>
@@ -431,6 +435,7 @@
               <span>Agents &amp; Change Log</span>
               <span class="gm-mode-pill" id="gmModeAgentsCount">0</span>
             </button>
+            <span id="gmDashboardSyncBadge" class="gm-mode-sync-pill" hidden>Synced</span>
           </div>
 
           <!-- GM Game Dashboard & Case Planner (GM accounts only) -->
@@ -1498,11 +1503,11 @@
   <!-- Toast notification -->
   <div class="toast no-print" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=12"></script>
-  <script src="playwall_a_e.js?v=12"></script>
-  <script src="playwall_f_l.js?v=12"></script>
-  <script src="playwall_m_r.js?v=12"></script>
-  <script src="playwall_s_z.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="data.js?v=13"></script>
+  <script src="playwall_a_e.js?v=13"></script>
+  <script src="playwall_f_l.js?v=13"></script>
+  <script src="playwall_m_r.js?v=13"></script>
+  <script src="playwall_s_z.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
